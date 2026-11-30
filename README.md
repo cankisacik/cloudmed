@@ -4,12 +4,12 @@
 
 CloudMed is a medical question-answering REST API running on Google Cloud. A user asks a health
 question; CloudMed finds the most relevant entries in its medical knowledge base, asks a large
-language model (Kimi K3.1 Pro) to answer using that evidence, and stores the whole consultation in
+language model (GLM-5.3) to answer using that evidence, and stores the whole consultation in
 Cloud SQL. It can also look up official drug information from the openFDA API.
 
 Mini project for DSAI 523 – Cloud Computing and Distributed Systems.
 
-- **Live API:** https://cloudmed-api-441778400873.europe-west1.run.app
+- **Web app and REST API:** https://cloudmed-api-441778400873.europe-west1.run.app
 - **Interactive API documentation (Swagger UI):** https://cloudmed-api-441778400873.europe-west1.run.app/docs
 - **Demo video:** `<YouTube link>`
 
@@ -37,6 +37,9 @@ CloudMed is an educational project and does not replace professional medical adv
   flagged, e-mail addresses and ID numbers are removed before text leaves the system, and model
   output containing HTML/JavaScript is rejected.
 - **Languages:** answers in English or Turkish (`"language": "en"` or `"tr"`).
+- **Web interface:** a single page at `/` (log in, ask questions, follow-ups, past consultations,
+  drug lookup) that only calls the REST API; served from the same HTTPS address with a strict
+  Content-Security-Policy.
 
 ## Architecture
 
@@ -51,7 +54,7 @@ flowchart LR
         ar["Artifact Registry"]
         cb["Cloud Build"]
     end
-    llm["RunPod Public Endpoint<br/>Kimi K3.1 Pro · REST"]
+    llm["RunPod Public Endpoint<br/>GLM-5.3 · REST"]
     openfda["openFDA API<br/>drug labels · REST"]
 
     client -- "HTTPS" --> run
@@ -62,7 +65,7 @@ flowchart LR
     cb -- "docker build + push" --> ar
     ar --> run
     ar --> job
-    run -- "POST /v2/moonshot-kimi/openai/v1/chat/completions" --> llm
+    run -- "POST /v2/b1dd8hy2hqo1nb/openai/v1/chat/completions" --> llm
     run -- "GET /drug/label.json" --> openfda
 ```
 
@@ -82,7 +85,7 @@ sequenceDiagram
     participant C as Client
     participant API as Cloud Run (FastAPI)
     participant DB as Cloud SQL
-    participant LLM as RunPod (Kimi K3.1 Pro)
+    participant LLM as RunPod (GLM-5.3)
     C->>API: POST /api/v1/consultations with Bearer token
     API->>DB: load the account and its current role
     API->>API: input guardrails (422 if rejected)
@@ -99,7 +102,7 @@ sequenceDiagram
 | Requirement | How CloudMed covers it | Code |
 |---|---|---|
 | REST API for the application domain, REST-conformant responses | 20 endpoints over 6 resources with `GET`, `POST`, `PUT`, `PATCH`, `DELETE`; status codes 200, 201 with `Location`, 204, 400, 401 with `WWW-Authenticate`, 403, 404, 409, 422, 502, 503, 504; pagination; OpenAPI document generated from the code | `app/routers/`, `app/schemas.py`, `app/errors.py` |
-| External REST services | RunPod Public Endpoint running Kimi K3.1 Pro for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
+| External REST services | RunPod Public Endpoint running GLM-5.3 for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
 | Cloud database | Cloud SQL for PostgreSQL 16 with four related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
 | Documentation | Docstrings in every module and function, commented SQL, Dockerfile and scripts, this README | whole repository |
 | Option 2 | All four items: HTTPS, hash-based authentication, user accounts and access management, database secured with role-based policies | see [Security](#security-option-2) |
@@ -154,12 +157,12 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 
 | Service | Endpoint | Used for |
 |---|---|---|
-| RunPod Public Endpoint (Kimi K3.1 Pro) | `POST https://api.runpod.ai/v2/moonshot-kimi/openai/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
+| RunPod Public Endpoint (GLM-5.3) | `POST https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
 | openFDA | `GET https://api.fda.gov/drug/label.json` | Drug label data, searched by brand or generic name |
 
 - Errors from these services are mapped to proper status codes: timeout → 504, failure → 502,
   missing API key → 503. openFDA's "no match" (404) becomes our 404.
-- Kimi K3.1 Pro reasons before answering; only the final answer is stored. URL, model and key are
+- Answers are capped at 1024 tokens. URL, model and key are
   configuration (`LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`), so any OpenAI-compatible provider can
   be used without code changes.
 - No database connection is held while waiting for the LLM.
@@ -291,6 +294,7 @@ The container runs as a non-root user, and requests probing for files such as `/
 │   ├── errors.py            exceptions and their HTTP status codes
 │   ├── schemas.py           request and response models
 │   ├── middleware.py        security headers, blocking of scanner requests
+│   ├── static/              web interface (index.html, app.js, style.css)
 │   ├── guard.py             prompt-safety guardrails
 │   ├── guard_patterns.json  guardrail patterns (English and Turkish)
 │   ├── prompts/             system and task prompts
@@ -349,8 +353,8 @@ about 15 minutes; run it again after code changes to deploy a new revision.
 | Delete all resources | `PROJECT_ID=<id> bash deploy/teardown.sh` |
 
 Costs: Cloud Run scales to zero and a demo stays within its free tier. The `db-f1-micro` Cloud SQL
-instance costs about USD 10 per month. Kimi K3.1 Pro on RunPod is billed per token (USD 2 per
-million input tokens, USD 10 per million output tokens), a few cents per answer.
+instance costs about USD 10 per month. GLM-5.3 on RunPod is billed per token (USD 0.77 per
+million input tokens, USD 2.42 per million output tokens), well under one cent per answer.
 
 ## License
 

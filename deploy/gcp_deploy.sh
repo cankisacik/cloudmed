@@ -8,7 +8,7 @@
 #     PROJECT_ID=<your-project-id> bash deploy/gcp_deploy.sh
 #
 # Optional variables: REGION (default europe-west1), SQL_TIER (default
-# db-f1-micro), LLM_API_URL / LLM_MODEL (default: Kimi K3.1 Pro on RunPod),
+# db-f1-micro), LLM_API_URL / LLM_MODEL (default: GLM-5.3 on RunPod),
 # LLM_API_KEY (the RunPod API key; otherwise you are prompted once).
 #
 # Every step is idempotent: re-run the script after a code change to rebuild
@@ -27,8 +27,8 @@ set -euo pipefail
 PROJECT_ID="${PROJECT_ID:?Set PROJECT_ID, e.g.  PROJECT_ID=my-project bash deploy/gcp_deploy.sh}"
 REGION="${REGION:-europe-west1}"
 SQL_TIER="${SQL_TIER:-db-f1-micro}"
-LLM_API_URL="${LLM_API_URL:-https://api.runpod.ai/v2/moonshot-kimi/openai/v1/chat/completions}"
-LLM_MODEL="${LLM_MODEL:-kimi-k3.1-pro}"
+LLM_API_URL="${LLM_API_URL:-https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions}"
+LLM_MODEL="${LLM_MODEL:-glm-5.3}"
 
 SERVICE="cloudmed-api"
 JOB="cloudmed-db-init"

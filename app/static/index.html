@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- CloudMed web interface: a single page that uses the REST API (see app.js). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CloudMed</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>CloudMed</h1>
+    <span id="who"></span>
+    <a href="/docs">API docs</a>
+    <button id="logout" hidden>Log out</button>
+  </header>
+
+  <section id="auth">
+    <form id="auth-form">
+      <h2>Sign in</h2>
+      <label>Username <input name="username" required minlength="3" maxlength="32" autocomplete="username"></label>
+      <label>Password <input name="password" type="password" required minlength="8" autocomplete="current-password"></label>
+      <div class="row">
+        <button value="login">Log in</button>
+        <button value="register" class="secondary">Register</button>
+      </div>
+      <p id="auth-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <aside>
+      <button id="new">+ New consultation</button>
+      <ul id="list"></ul>
+      <h3>Drug lookup (openFDA)</h3>
+      <form id="drug-form" class="row">
+        <input name="drug" aria-label="Drug name" placeholder="e.g. ibuprofen" required pattern="[A-Za-z0-9][A-Za-z0-9 \-]{1,59}">
+        <button>Search</button>
+      </form>
+      <div id="drug-result"></div>
+    </aside>
+
+    <section id="chat">
+      <div class="row">
+        <h2 id="title">New consultation</h2>
+        <button id="delete" class="secondary" hidden>Delete</button>
+      </div>
+      <div id="messages" aria-live="polite"></div>
+      <form id="ask-form">
+        <textarea name="question" required minlength="3" maxlength="2000" placeholder="Ask a medical question…"></textarea>
+        <div class="row">
+          <select name="language" aria-label="Answer language">
+            <option value="en">English</option>
+            <option value="tr">Türkçe</option>
+          </select>
+          <button id="ask">Ask</button>
+        </div>
+      </form>
+      <p class="note">Educational project, not a substitute for professional medical advice.</p>
+    </section>
+  </main>
+</body>
+</html>

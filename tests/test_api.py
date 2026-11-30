@@ -25,6 +25,15 @@ def test_health_and_security_headers(client):
     assert client.get("/.env").status_code == 403  # scanner probe blocked
 
 
+def test_web_interface_is_served_with_csp(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    assert "default-src 'self'" in page.headers["content-security-policy"]
+    assert '<script src="/static/app.js"' in page.text
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/style.css").status_code == 200
+
+
 def test_register_login_me(client):
     username = f"alice_{uuid.uuid4().hex[:8]}"
     created = client.post("/api/v1/auth/register", json={"username": username, "password": "password123"})

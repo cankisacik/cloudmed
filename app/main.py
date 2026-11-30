@@ -4,6 +4,7 @@ CloudMed - FastAPI application entry point.
 Builds the REST API, wires routers, middleware and error handlers, and opens
 the Cloud SQL connection pool on start-up. The OpenAPI document is generated
 dynamically from the code and served with an interactive Swagger UI at /docs.
+The web interface (app/static) is served at / from the same HTTPS origin.
 
 Run locally:   uvicorn app.main:app --reload
 On Cloud Run:  see Dockerfile (uvicorn on $PORT behind Google's HTTPS front end)
@@ -11,8 +12,11 @@ On Cloud Run:  see Dockerfile (uvicorn on $PORT behind Google's HTTPS front end)
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import db
 from app.config import get_settings
@@ -27,7 +31,7 @@ DESCRIPTION = """
 in a curated knowledge base, and stores every consultation in **Cloud SQL for
 PostgreSQL**. It runs serverless on **Google Cloud Run**.
 
-* External REST services: **RunPod** (Kimi K3.1 Pro LLM) and **openFDA** (drug labels)
+* External REST services: **RunPod** (GLM-5.3 LLM) and **openFDA** (drug labels)
 * Security: HTTPS, PBKDF2 password hashing, HS256 JWT, roles, PostgreSQL row-level security
 
 How to try it: `POST /api/v1/auth/register`, then click **Authorize** and log in.
@@ -69,14 +73,14 @@ for module in (health, auth, consultations, knowledge, drugs, users):
     app.include_router(module.router)
 
 
+STATIC_DIR = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# The page only loads its own files and calls its own API: blocks injected scripts (XSS).
+PAGE_CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+
 @app.get("/", include_in_schema=False)
 def index():
-    """Service entry point with links to the documentation."""
-    return {
-        "service": "CloudMed API",
-        "version": app.version,
-        "docs": "/docs",
-        "openapi": "/openapi.json",
-        "health": "/health",
-        "disclaimer": "Educational project - not a substitute for professional medical advice.",
-    }
+    """Serve the web interface, a single page that uses the REST API."""
+    return FileResponse(STATIC_DIR / "index.html", headers={"Content-Security-Policy": PAGE_CSP})

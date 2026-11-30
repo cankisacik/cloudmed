@@ -1,19 +1,20 @@
 """
 External REST service #1: the LLM chat-completions API.
 
-CloudMed generates its answers with Moonshot's Kimi K3.1 Pro, served by a
+CloudMed generates its answers with GLM-5.3 (Z.ai), served by a
 RunPod Public Endpoint that speaks the OpenAI-compatible REST protocol:
 
-    POST https://api.runpod.ai/v2/moonshot-kimi/openai/v1/chat/completions
+    POST https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions
     Authorization: Bearer <RunPod API key>
-    {"model": "kimi-k3.1-pro", "messages": [...], "max_tokens": 8192}
+    {"model": "glm-5.3", "messages": [...], "max_tokens": 1024}
 
 and reads `choices[0].message.content` from the JSON response. URL, model and
 key come from LLM_API_URL / LLM_MODEL / LLM_API_KEY, so any OpenAI-compatible
 provider (e.g. OpenRouter) works without code changes.
 
-Kimi K3.1 Pro always reasons before it answers and the reasoning tokens count
-towards max_tokens, hence the generous limit; only the final answer is kept.
+GLM-5.3 costs about USD 0.0006 per answer (365 input + ~120 output tokens);
+max_tokens caps the cost of a single call. If a model returns inline
+<think> reasoning, only the final answer is kept.
 Failures are translated into REST-conformant errors for our own clients:
 missing API key -> 503, timeout -> 504, network/HTTP/format errors -> 502.
 """
@@ -26,8 +27,8 @@ import httpx
 from app.config import get_settings
 from app.errors import UpstreamError
 
-TIMEOUT = httpx.Timeout(120.0, connect=10.0)  # reasoning models can take a while
-MAX_TOKENS = 8192  # reasoning + answer (RunPod recommends >= 8192 for Kimi K3.1 Pro)
+TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+MAX_TOKENS = 1024  # an answer is ~200 words; caps the cost of one call
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)  # inline reasoning, if a provider returns it
 
 logger = logging.getLogger(__name__)
