@@ -36,8 +36,8 @@ jobs:
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
       PASSWORD_HASH_ITERATIONS: "1000"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt -r requirements-dev.txt

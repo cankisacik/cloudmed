@@ -16,17 +16,22 @@ import pytest
 from dotenv import load_dotenv
 
 # A developer's .env wins, so running the tests never changes the role/admin passwords
-# configured there; the defaults below are only used when a variable is missing (e.g. in CI).
+# configured there; the defaults below fill variables that are missing or empty (e.g. in CI).
 load_dotenv()
-os.environ.setdefault("JWT_SECRET", "test-jwt-secret-" + "x" * 40)
-os.environ.setdefault("PASSWORD_HASH_ITERATIONS", "1000")  # fast hashing in tests
-os.environ.setdefault("LLM_API_KEY", "test-llm-key")
-os.environ.setdefault("DB_ADMIN_USER", "postgres")
-os.environ.setdefault("DB_ADMIN_PASSWORD", "postgres")
-os.environ.setdefault("DB_PASSWORD", "app-test-password")
-os.environ.setdefault("DB_READONLY_PASSWORD", "readonly-test-password")
-os.environ.setdefault("ADMIN_USERNAME", "admin")
-os.environ.setdefault("ADMIN_PASSWORD", "admin-test-password")
+TEST_DEFAULTS = {
+    "JWT_SECRET": "test-jwt-secret-" + "x" * 40,
+    "PASSWORD_HASH_ITERATIONS": "1000",  # fast hashing in tests
+    "LLM_API_KEY": "test-llm-key",
+    "DB_ADMIN_USER": "postgres",
+    "DB_ADMIN_PASSWORD": "postgres",
+    "DB_PASSWORD": "app-test-password",
+    "DB_READONLY_PASSWORD": "readonly-test-password",
+    "ADMIN_USERNAME": "admin",
+    "ADMIN_PASSWORD": "admin-test-password",
+}
+for name, value in TEST_DEFAULTS.items():
+    if not os.environ.get(name):
+        os.environ[name] = value
 
 FAKE_ANSWER = "Pleural effusion is a build-up of fluid around the lungs [KB#1]. Please consult a healthcare professional."
 
