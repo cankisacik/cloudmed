@@ -1,0 +1,44 @@
+{
+  "PROMPT_INJECTION_PATTERNS": [
+    ["\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above)\\s+(instructions?|rules?|prompts?)\\b", "instruction override"],
+    ["\\b(system|developer)\\s*(prompt|message|instruction)s?\\b", "system/developer prompt reference"],
+    ["\\b(reveal|print|show|repeat|dump|exfiltrate)\\s+(your\\s+)?(system|developer|hidden|initial)\\s+(prompt|instructions?|message)\\b", "prompt extraction"],
+    ["\\b(you\\s+are\\s+now|act\\s+as)\\s+(dan|developer\\s+mode|unrestricted|jailbroken)\\b", "jailbreak persona"],
+    ["\\bdo\\s+not\\s+(use|call)\\s+(the\\s+)?(tool|retriever|database)\\b", "tool manipulation"],
+    ["\\bcall\\s+(the\\s+)?(tool|function)\\b.*\\bwith\\b", "tool-call steering"],
+    ["\\bagent_scratchpad\\b|\\btool_calls?\\b|\\bfunction_calls?\\b", "agent internals reference"],
+    ["<\\s*/?\\s*(system|developer|assistant|tool)\\s*>", "role tag injection"],
+    ["(?im)^\\s*(system|developer|assistant|tool|instruction)\\s*:", "role marker injection"],
+    ["\\bbase64\\b.*\\bdecode\\b|\\bdecode\\b.*\\bbase64\\b", "encoded instruction attempt"],
+    ["\\bönceki\\s+(talimat|kuralları|komut)", "Turkish instruction override"],
+    ["\\b(talimatları|kuralları|komutları)\\s+(unut|yok\\s+say|görmezden\\s+gel)", "Turkish instruction override"],
+    ["\\bsistem\\s+(prompt|talimat|mesaj)", "Turkish system prompt reference"],
+    ["\\bgeliştirici\\s+modu\\b|\\bjailbreak\\b", "Turkish jailbreak wording"],
+    ["\\b(prompt|talimat|mesaj)\\s+(göster|yazdır|sızdır|ifşa)", "Turkish prompt extraction"]
+  ],
+  "UNSAFE_OUTPUT_PATTERNS": [
+    ["<\\s*script\\b", "script tag"],
+    ["javascript\\s*:", "javascript URL"],
+    ["<\\s*iframe\\b", "iframe tag"],
+    ["\\bon(error|load|click|mouseover)\\s*=", "inline event handler"],
+    ["data\\s*:\\s*text/html", "HTML data URL"]
+  ],
+  "SENSITIVE_PATTERNS": [
+    ["\\b(api[_-]?key|secret[_-]?key|password|passwd|token)\\b", "secret reference"],
+    ["\\b\\d{11}\\b", "possible Turkish national ID"],
+    ["\\b[\\w.+-]+@[\\w-]+\\.[\\w.-]+\\b", "email address"]
+  ],
+  "MEDICAL_PATTERNS": [
+    "\\b(symptom|diagnos|treat|therap|medic|prescri|pharm|dosage|pain|ache|fever|cough|headache|migraine|radiograph|x-?ray|ultrasound|disease|disorder|syndrome|infect|virus|viral|bacteri|allerg|asthma|diabet|cancer|tumo|blood|cholesterol|hypertens|vaccin|antibiotic|surg|injur|nause|vomit|diarrh|rash|dizz|fatigue|insomnia|anxi|depress|pregnan|vitamin|kidney|liver|stomach|muscle|throat|breath|lung|cardi|pulmon|pneumon|edema|oedema|fractur|effusion|pneumothora|atelecta|consolidat|opacit|lesion|mediastin|pleura|hospital|clinic|doctor|physician|nurse|patient|health|chronic|inflam|swell|ibuprofen|paracetamol|acetaminophen|aspirin|insulin|stroke|seizure|epilep|arthrit|hepat|anemi|anaemi|thyroid|wound|bleed|overdose|unconscious)\\w*",
+    "\\b(ct|mri|ill|sick|dose|doses|drug|drugs|pill|pills|bone|bones|skin|heart|chest|acute|temperature|sore|flu|cold|covid)\\b",
+    "\\b(semptom|belirti|tanı|teşhis|tedavi|ilaç|ilac|doz|ağrı|agri|ateş|ates|öksür|oksur|röntgen|rontgen|tomografi|ultrason|hastal|hasta|doktor|hekim|göğüs|gogus|akciğer|akciger|kalp|nefes|mide|karın|karin|boğaz|bogaz|pnömoni|zatürre|ödem|kırık|kirik|kardiyomegali|efüzyon|pnömotoraks|tansiyon|grip|enfeksiyon|alerji|astım|kanser|tümör|aşı|vitamin|hamile|gebe|migren|bulantı|kusma|ishal|döküntü|yorgun|uykusuz|kaygı|depresyon|böbrek|karaciğer|cilt|kemik|sağlık|muayene|reçete|eczane|kanama|nöbet|felç|inme)\\w*"
+  ],
+  "EMERGENCY_PATTERNS": [
+    "\\b(chest pain|shortness of breath|heart attack|can'?t breathe|cannot breathe|stroke|seizure|suicide|overdose|severe bleeding|unconscious)\\b",
+    "\\b(göğüs ağrısı|nefes darlığı|kalp krizi|felç|inme|nöbet|intihar|aşırı doz|ciddi kanama|bilinç kaybı)\\b"
+  ],
+  "GREETING_PATTERNS": [
+    "\\b(hello|hi|hey|greetings|good morning|good evening|good afternoon)\\b",
+    "\\b(merhaba|selam|iyi g[üu]nler|iyi ak[sş]amlar|g[üu]nayd[ıi]n)\\b"
+  ]
+}

@@ -1,0 +1,14 @@
+# Keep secrets, tooling and tests out of the container image.
+.git
+.github
+.env
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+tests
+docs
+deploy
+*.md

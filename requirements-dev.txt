@@ -1,0 +1,2 @@
+# Extra dependencies for running the test-suite (not installed in the container image).
+pytest==9.2.0

@@ -1,0 +1,4 @@
+TASK: Answer the medical question in USER_QUERY.
+- If relevant entries are present in RETRIEVED_MEDICAL_CONTEXT, base the answer on them and cite the ones you used as [KB#id].
+- If the context is missing or not relevant (NO_VERIFIED_CONTEXT_FOUND), answer from general medical knowledge and say clearly that the answer is not verified by the CloudMed knowledge base.
+- Mention uncertainty where appropriate and end with a one-sentence reminder to consult a healthcare professional.

@@ -1,0 +1,14 @@
+# Files NOT uploaded to Cloud Build by `gcloud builds submit`.
+# Secrets (.env) must never leave the developer's machine.
+.gcloudignore
+.git
+.gitignore
+.github/
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+docs/
