@@ -28,7 +28,7 @@ cloud database (3–4 min) → selected option (4–5 min).
       `gcloud run services update cloudmed-api --region=europe-west1 --min-instances=1`
       (set it back to `0` after recording).
 - [ ] RunPod account has credit; one consultation works end to end. Kimi K3.1 Pro thinks before it
-      answers (about 15 s), so trim the waiting time in the edit.
+      answers (20–25 s per question on the live service), so trim the waiting time in the edit.
 - [ ] Demo accounts: register `alice` and `bob` (password e.g. `demo-pass-123`) in Swagger.
       Admin password: `gcloud secrets versions access latest --secret=cloudmed-admin-password` (copy **off camera**).
 - [ ] Browser tabs: `$API/docs`, GitHub repository, Cloud Console → Cloud Run (`cloudmed-api`),
