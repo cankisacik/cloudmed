@@ -6,7 +6,7 @@
 -- idempotent, so the file can be applied again after changes.
 --
 -- Security model ("securing the database with role-based policies"):
---   * cloudmed_app       LOGIN role used by the Cloud Run API: data manipulation
+--   * cloudmed_app       LOGIN role used by the API pods: data manipulation
 --                      only (no CREATE/ALTER/DROP/TRUNCATE), column-level
 --                      grants, every table protected by row-level security.
 --   * cloudmed_readonly  LOGIN role for analytics: read-only metadata, never
@@ -75,7 +75,7 @@ CREATE INDEX IF NOT EXISTS knowledge_entries_search_idx ON knowledge_entries USI
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cloudmed_app') THEN
-        CREATE ROLE cloudmed_app LOGIN;       -- the Cloud Run API
+        CREATE ROLE cloudmed_app LOGIN;       -- the API pods
     END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cloudmed_readonly') THEN
         CREATE ROLE cloudmed_readonly LOGIN;  -- analysts / reporting

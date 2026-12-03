@@ -1,7 +1,7 @@
 # Runtime dependencies of the CloudMed API.
 # Versions are pinned so every Cloud Build produces the same container image.
 fastapi==0.162.7          # REST framework; generates the OpenAPI spec + Swagger UI (/docs)
-uvicorn==0.54.0           # ASGI server that runs the app inside the Cloud Run container
+uvicorn==0.54.0           # ASGI server that runs the app inside each pod
 psycopg[binary]==3.3.9    # PostgreSQL driver for Cloud SQL
 psycopg-pool==3.3.3       # connection pool (one per container instance)
 httpx==0.28.1             # HTTP client for the external REST services (RunPod LLM endpoint, openFDA)

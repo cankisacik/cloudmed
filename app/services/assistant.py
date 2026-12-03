@@ -7,7 +7,7 @@ CloudMed question-answering pipeline (cloud edition of the MedLLM capstone agent
 Differences from the capstone: the LangChain tool-calling agent, the local
 embedding model and MongoDB Atlas Vector Search are replaced by PostgreSQL
 full-text search inside Cloud SQL plus one explicit REST call to the LLM API.
-No PyTorch or GPU is needed, so the container fits serverless Cloud Run.
+No PyTorch or GPU is needed, so the image is small and new pods start quickly.
 The database connection is released before the (slow) LLM call so a long
 generation never blocks a pooled connection.
 """

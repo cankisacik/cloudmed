@@ -5,7 +5,7 @@ HTTP security middleware applied to every request.
   (ported from the MedLLM capstone) and logs the source IP to Cloud Logging.
 * Adds security headers to every response. Strict-Transport-Security (HSTS)
   tells browsers to use HTTPS only for this host; TLS itself is terminated by
-  Google's front end, which serves Cloud Run over HTTPS with a managed
+  Google's load balancer (GKE Ingress), which serves HTTPS with a managed
   certificate and redirects plain HTTP to HTTPS.
 * Adds `X-Served-By: <hostname>`. On Kubernetes (GKE) the hostname is the pod
   name, so a client can see the load balancer spreading requests over the

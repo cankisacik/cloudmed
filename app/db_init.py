@@ -1,7 +1,7 @@
 """
 Database initialisation for CloudMed (Cloud SQL for PostgreSQL).
 
-On GCP it runs as the Cloud Run job `cloudmed-db-init` (see deploy/gcp_deploy.sh);
+On GCP it runs as the Kubernetes Job `cloudmed-db-init` (deploy/gke/10-db-init-job.yaml);
 locally or in CI:
 
     python -m app.db_init

@@ -7,7 +7,7 @@ dynamically from the code and served with an interactive Swagger UI at /docs.
 The web interface (app/static) is served at / from the same HTTPS origin.
 
 Run locally:   uvicorn app.main:app --reload
-On Cloud Run:  see Dockerfile (uvicorn on $PORT behind Google's HTTPS front end)
+On GKE:        see Dockerfile and deploy/gke/ (pods behind Google's HTTPS load balancer)
 """
 
 import logging
@@ -29,7 +29,8 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 DESCRIPTION = """
 **CloudMed** answers medical questions with a large language model grounded
 in a curated knowledge base, and stores every consultation in **Cloud SQL for
-PostgreSQL**. It runs serverless on **Google Cloud Run**.
+PostgreSQL**. It runs on **Google Kubernetes Engine** behind a load balancer that
+spreads requests over 1-4 autoscaled pods.
 
 * External REST services: **RunPod** (GLM-5.3 LLM) and **openFDA** (drug labels)
 * Security: HTTPS, PBKDF2 password hashing, HS256 JWT, roles, PostgreSQL row-level security
