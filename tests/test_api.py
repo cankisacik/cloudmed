@@ -22,6 +22,7 @@ def test_health_and_security_headers(client):
     response = client.get("/health")
     assert response.status_code == 200 and response.json() == {"status": "ok", "database": "ok"}
     assert response.headers["strict-transport-security"].startswith("max-age=")
+    assert response.headers["x-served-by"]  # pod name on GKE: shows load balancing
     assert client.get("/.env").status_code == 403  # scanner probe blocked
 
 

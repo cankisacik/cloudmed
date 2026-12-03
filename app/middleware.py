@@ -7,14 +7,20 @@ HTTP security middleware applied to every request.
   tells browsers to use HTTPS only for this host; TLS itself is terminated by
   Google's front end, which serves Cloud Run over HTTPS with a managed
   certificate and redirects plain HTTP to HTTPS.
+* Adds `X-Served-By: <hostname>`. On Kubernetes (GKE) the hostname is the pod
+  name, so a client can see the load balancer spreading requests over the
+  replicas that the Horizontal Pod Autoscaler started.
 """
 
 import logging
+import socket
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger("security")
+
+INSTANCE_NAME = socket.gethostname()  # pod name on GKE, container id elsewhere
 
 SCANNER_KEYWORDS = (".env", ".php", ".git", ".yaml", ".yml", ".sql", "wp-admin", "config", ".bak", ".save")
 SECURITY_HEADERS = {
@@ -26,7 +32,7 @@ SECURITY_HEADERS = {
 
 
 async def security_middleware(request: Request, call_next):
-    """Reject scanner probes with 403 and add the security headers."""
+    """Reject scanner probes with 403, add the security headers and the serving instance."""
     path = request.url.path.lower()
     if any(keyword in path for keyword in SCANNER_KEYWORDS):
         client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown")
@@ -35,4 +41,5 @@ async def security_middleware(request: Request, call_next):
     else:
         response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
+    response.headers["X-Served-By"] = INSTANCE_NAME
     return response
