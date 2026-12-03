@@ -1,6 +1,6 @@
 # CloudMed
 
-[![CI](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml/badge.svg)](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml/badge.svg)](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml)
 
 CloudMed is a medical question-answering REST API running on Google Cloud. A user asks a health
 question; CloudMed finds the most relevant entries in its medical knowledge base, asks a large
@@ -352,6 +352,7 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 | Full-text search instead of a vector database | The knowledge base is small and curated; retrieval stays inside the same managed database |
 | LLM through a REST API instead of a local model | No GPU or large model files in the container, so the image is small and pods start quickly |
 | Secret Manager for all credentials | No secrets in the repository, the image or CI |
+| Workload Identity Federation for CI/CD | GitHub Actions gets a short-lived Google token per run; there is no service-account key to leak or rotate |
 
 ## Project structure
 
@@ -376,11 +377,13 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 ├── tests/                   unit, API and database-policy tests
 ├── deploy/gke/              Kubernetes manifests: db-init job, deployment, service, ingress, autoscaler
 ├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL
+├── deploy/gke_cicd_setup.sh keyless GitHub Actions → GKE access (Workload Identity Federation)
 ├── deploy/gke_teardown.sh   deletes the Google Cloud resources
 ├── deploy/load_test.py      load generator for the autoscaling demo
 ├── docs/VIDEO_SCRIPT.md     plan for the demo video
 ├── Dockerfile
-└── .github/workflows/ci.yml runs the tests on every push
+├── ruff.toml                linter rules
+└── .github/workflows/ci.yml CI/CD: checks on every push, deployment to GKE on every push to main
 ```
 
 ## Run locally and test
@@ -399,7 +402,7 @@ uvicorn app.main:app --reload # open http://127.0.0.1:8000/docs
 Run the tests with `pytest`. The API and database tests use the PostgreSQL server above (same
 `DB_*` settings as the app) and create throw-away accounts, so use a separate `DB_NAME` to keep
 development data clean. The external services are mocked. GitHub Actions runs the same tests on
-every push against PostgreSQL 16.
+every push against PostgreSQL 16 (see [CI/CD](#cicd)). Lint with `pip install ruff && ruff check .`.
 
 ## Deploy to Google Cloud
 
@@ -434,6 +437,58 @@ Costs (europe-west1 list prices): about USD 3 per day while running — two `e2-
 The GKE management fee is covered by Google's free-tier credit for one zonal cluster. Paused, it costs
 about USD 0.70 per day. GLM-5.3 on RunPod is billed per token (USD 0.77 per million input tokens,
 USD 2.42 per million output tokens), well under one cent per answer.
+
+## CI/CD
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub
+Actions. Every push to `main` — a merged pull request or a direct push — that passes all checks is
+deployed to GKE automatically.
+
+```mermaid
+flowchart LR
+  push["git push / merged PR"] --> lint["lint<br/>ruff"]
+  push --> test["test<br/>pytest + PostgreSQL 16"]
+  push --> deps["dependencies<br/>pip-audit"]
+  push --> k8s["manifests<br/>kubeconform"]
+  push --> img["image<br/>docker build + Trivy"]
+  lint & test & deps & k8s & img -->|"all green, branch main"| deploy
+  subgraph deploy["deploy (main only)"]
+    direction TB
+    auth["sign in to Google Cloud<br/>Workload Identity Federation"] --> build["build + push image<br/>Artifact Registry, tag = commit"]
+    build --> dbinit["db-init job<br/>(idempotent schema)"]
+    dbinit --> roll["rolling update<br/>maxSurge 1, maxUnavailable 0"]
+    roll --> smoke["smoke test<br/>https://…/health"]
+    smoke -->|fails| undo["kubectl rollout undo"]
+  end
+```
+
+| Job | What it checks |
+|---|---|
+| `lint` | [ruff](https://docs.astral.sh/ruff/) static analysis with the rules in `ruff.toml` |
+| `test` | the whole pytest suite against a real PostgreSQL 16 server, including the row-level-security policies |
+| `dependencies` | [pip-audit](https://github.com/pypa/pip-audit): known vulnerabilities in the pinned Python packages |
+| `manifests` | [kubeconform](https://github.com/yannh/kubeconform): `deploy/gke/*.yaml` against the Kubernetes and GKE CRD schemas |
+| `image` | the Docker image builds, and [Trivy](https://trivy.dev) finds no fixable HIGH or CRITICAL vulnerability in it |
+| `deploy` | `main` only, after all checks: builds and pushes the image, runs the `cloudmed-db-init` job, rolls the pods to the new image, smoke-tests `https://cloudmed.emrecimen.com/health`, and rolls back if the rollout or the smoke test fails |
+
+**Zero-downtime deployment.** The Deployment's rolling update starts one new pod at a time and stops an
+old pod only after the new one passes its readiness probe, so the load balancer always has a healthy pod.
+`X-Served-By` shows the switch from old to new pod names.
+
+**Keyless access to Google Cloud.** GitHub Actions has no Google credentials stored anywhere. Each run
+asks GitHub for a signed OIDC token, and Google's Security Token Service exchanges it for a short-lived
+token of the `cloudmed-github-deployer` service account — only if the token was issued for this
+repository (by numeric id) and for `refs/heads/main`. That account can only push images to the
+`cloudmed` Artifact Registry repository and manage Kubernetes objects (`roles/container.developer`);
+it cannot read Secret Manager or change infrastructure. One-time setup, after `gke_deploy.sh`:
+
+```bash
+PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh
+```
+
+The cluster, Cloud SQL, the Ingress and the secrets stay with `deploy/gke_deploy.sh`; the pipeline
+only ships new versions of the application. While the cluster is paused (0 nodes) the `deploy` job
+skips the deployment with a warning; after resuming, re-run the job from the Actions tab.
 
 ## License
 
