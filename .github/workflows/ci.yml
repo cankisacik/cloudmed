@@ -1,13 +1,37 @@
-# Continuous integration: run the full test-suite on every push and pull request
-# against a real PostgreSQL 16 server (same major version as Cloud SQL), so the
-# row-level-security policies are tested exactly as they run in production.
+# Continuous integration: every push and pull request runs five independent checks.
+#
+#   lint          ruff static analysis (rules in ruff.toml)
+#   test          the full pytest suite against a real PostgreSQL 16 server (same
+#                 major version as Cloud SQL), so the row-level-security policies
+#                 are tested exactly as they run in production
+#   dependencies  pip-audit: known vulnerabilities (CVEs) in the pinned packages
+#   manifests     kubeconform: the Kubernetes manifests in deploy/gke/ are valid
+#                 against the Kubernetes and GKE (CRD) schemas
+#   image         builds the Docker image and scans it with Trivy for HIGH or
+#                 CRITICAL vulnerabilities that already have a fix
+#
+# Third-party actions are pinned to a full commit SHA, so a moved tag cannot
+# change what runs here.
 name: CI
 
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check --output-format=github .
+
   test:
     runs-on: ubuntu-latest
     services:
@@ -42,3 +66,49 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: pytest
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit --strict -r requirements.txt -r requirements-dev.txt
+
+  manifests:
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform (checksum verified)
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "${base}/CHECKSUMS" | grep ' kubeconform-linux-amd64.tar.gz$' | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+      # GKE-specific kinds (ManagedCertificate, FrontendConfig, BackendConfig) are
+      # validated against the community CRD schema catalog.
+      - name: Validate deploy/gke/*.yaml
+        run: |
+          ./kubeconform -strict -summary -output text \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            deploy/gke/
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the container image
+        run: docker build -t cloudmed-api:ci .
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: cloudmed-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
