@@ -33,4 +33,7 @@ for secret in cloudmed-db-root-password cloudmed-db-app-password cloudmed-db-rea
   gcloud secrets delete "$secret" --quiet || true
 done
 gcloud iam service-accounts delete "cloudmed-gke-nodes@${PROJECT_ID}.iam.gserviceaccount.com" --quiet || true
+# CI/CD (deploy/gke_cicd_setup.sh): the GitHub Actions deployer and its identity pool.
+gcloud iam service-accounts delete "cloudmed-github-deployer@${PROJECT_ID}.iam.gserviceaccount.com" --quiet || true
+gcloud iam workload-identity-pools delete github --location=global --quiet || true
 echo "Done. (The VPC peering range google-managed-services-default is left in place; it costs nothing.)"

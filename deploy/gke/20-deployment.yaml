@@ -7,7 +7,8 @@
 # * `replicas` is deliberately not set: after the first rollout the HPA owns
 #   the replica count, and re-applying this file must not reset it.
 # * The CPU request is the 100 % reference for the HPA's utilisation target.
-# __IMAGE__ and __DB_HOST__ are filled in by deploy/gke_deploy.sh.
+# __IMAGE__ and __DB_HOST__ are filled in by deploy/gke_deploy.sh and by the CD
+# "deploy" job (.github/workflows/ci.yml).
 # =============================================================================
 apiVersion: apps/v1
 kind: Deployment

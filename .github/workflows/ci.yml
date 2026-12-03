@@ -1,4 +1,6 @@
-# Continuous integration: every push and pull request runs five independent checks.
+# CI/CD for CloudMed.
+#
+# Continuous integration - every push and pull request runs five independent checks:
 #
 #   lint          ruff static analysis (rules in ruff.toml)
 #   test          the full pytest suite against a real PostgreSQL 16 server (same
@@ -10,9 +12,18 @@
 #   image         builds the Docker image and scans it with Trivy for HIGH or
 #                 CRITICAL vulnerabilities that already have a fix
 #
+# Continuous deployment - every push to main (a merged pull request or a direct
+# push) that passes all five checks is deployed to GKE by the "deploy" job:
+# build and push the image, re-run the idempotent database job, roll the pods
+# to the new image (zero downtime), smoke-test https://<domain>/health and roll
+# back automatically if the rollout or the smoke test fails. GitHub signs in to
+# Google Cloud without any stored key (Workload Identity Federation, set up by
+# deploy/gke_cicd_setup.sh). While the cluster is paused (0 nodes) the job
+# skips the deployment; re-run it after resuming the cluster.
+#
 # Third-party actions are pinned to a full commit SHA, so a moved tag cannot
 # change what runs here.
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -112,3 +123,129 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+  deploy:
+    needs: [lint, test, dependencies, manifests, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # lets the job request a GitHub OIDC token for Workload Identity Federation
+    concurrency:
+      group: deploy-gke  # one deployment at a time, in push order
+      cancel-in-progress: false
+    env:
+      PROJECT_ID: cloudmed-gke-523
+      REGION: europe-west1
+      ZONE: europe-west1-b
+      CLUSTER: cloudmed-cluster
+      NS: cloudmed
+      DOMAIN: cloudmed.emrecimen.com
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Authenticate to Google Cloud (keyless, Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: projects/578717707766/locations/global/workloadIdentityPools/github/providers/cloudmed-repo
+          service_account: cloudmed-github-deployer@cloudmed-gke-523.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # v3.0.1
+
+      - uses: google-github-actions/get-gke-credentials@3da1e46a907576cefaa90c484278bb5b259dd395  # v3.0.0
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.ZONE }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Check that the cluster is running
+        id: cluster
+        run: |
+          nodes="$(kubectl get nodes --no-headers)"  # fails loudly if access is broken
+          ready="$(printf '%s\n' "$nodes" | grep -c ' Ready ' || true)"
+          echo "Ready nodes: ${ready}"
+          if [ "$ready" -eq 0 ]; then
+            echo "::warning::The GKE cluster is paused (0 nodes) - deployment skipped. Resume the cluster, then re-run this job."
+            echo "### Deployment skipped: the GKE cluster is paused (0 nodes)" >> "$GITHUB_STEP_SUMMARY"
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push the image to Artifact Registry
+        if: steps.cluster.outputs.paused != 'true'
+        run: |
+          image="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloudmed/cloudmed-api:${GITHUB_SHA::7}"
+          echo "IMAGE=${image}" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$image" .
+          docker push "$image"
+
+      # Values that belong to the infrastructure (Cloud SQL private IP, LLM endpoint) are
+      # read from the live Deployment that deploy/gke_deploy.sh created, so they live in one place.
+      - name: Read the infrastructure settings from the cluster
+        if: steps.cluster.outputs.paused != 'true'
+        run: |
+          getenv() {
+            kubectl -n "$NS" get deployment cloudmed-api \
+              -o jsonpath="{.spec.template.spec.containers[0].env[?(@.name=='$1')].value}"
+          }
+          for name in DB_HOST LLM_API_URL LLM_MODEL; do
+            value="$(getenv "$name")"
+            [ -n "$value" ] || { echo "::error::$name not found on deployment/cloudmed-api - run deploy/gke_deploy.sh first"; exit 1; }
+            echo "${name}=${value}" >> "$GITHUB_ENV"
+          done
+
+      - name: Database schema (idempotent db-init job)
+        if: steps.cluster.outputs.paused != 'true'
+        run: |
+          render() {
+            sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__DB_HOST__|${DB_HOST}|g" -e "s|__DOMAIN__|${DOMAIN}|g" \
+                -e "s|__LLM_API_URL__|${LLM_API_URL}|g" -e "s|__LLM_MODEL__|${LLM_MODEL}|g" "$1"
+          }
+          declare -f render > "$RUNNER_TEMP/render.sh"
+          kubectl -n "$NS" delete job cloudmed-db-init --ignore-not-found
+          render deploy/gke/10-db-init-job.yaml | kubectl apply -f -
+          if ! kubectl -n "$NS" wait --for=condition=complete job/cloudmed-db-init --timeout=300s; then
+            kubectl -n "$NS" logs job/cloudmed-db-init || true
+            echo "::error::Database initialisation failed - the running pods were not changed."
+            exit 1
+          fi
+          kubectl -n "$NS" logs job/cloudmed-db-init | tail -5
+
+      # Rolling update (maxSurge 1, maxUnavailable 0): new pods must pass the readiness
+      # probe before old ones stop, so the site stays up. The Ingress, namespace and
+      # secrets are one-time infrastructure and stay with deploy/gke_deploy.sh.
+      - name: Roll out the new image
+        if: steps.cluster.outputs.paused != 'true'
+        run: |
+          source "$RUNNER_TEMP/render.sh"
+          for manifest in 20-deployment.yaml 21-service.yaml 30-hpa.yaml; do
+            render "deploy/gke/$manifest" | kubectl apply -f -
+          done
+          if ! kubectl -n "$NS" rollout status deployment/cloudmed-api --timeout=300s; then
+            echo "::error::Rollout did not finish - rolling back to the previous version."
+            kubectl -n "$NS" rollout undo deployment/cloudmed-api
+            kubectl -n "$NS" rollout status deployment/cloudmed-api --timeout=300s || true
+            exit 1
+          fi
+
+      - name: Smoke test through the load balancer (roll back on failure)
+        if: steps.cluster.outputs.paused != 'true'
+        run: |
+          for attempt in $(seq 1 10); do
+            if curl -fsS --max-time 10 -D headers.txt -o health.json "https://${DOMAIN}/health"; then
+              echo "Health: $(cat health.json)  served by: $(grep -i '^x-served-by' headers.txt | tr -d '\r')"
+              {
+                echo "### Deployed ${GITHUB_SHA::7} to https://${DOMAIN}"
+                echo '```'
+                kubectl -n "$NS" get deployment,hpa,pods -o wide
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt ${attempt}: /health not OK yet - retrying in 10 s"
+            sleep 10
+          done
+          echo "::error::https://${DOMAIN}/health failed after the rollout - rolling back."
+          kubectl -n "$NS" rollout undo deployment/cloudmed-api
+          kubectl -n "$NS" rollout status deployment/cloudmed-api --timeout=300s || true
+          exit 1
