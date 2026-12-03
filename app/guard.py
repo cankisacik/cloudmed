@@ -37,7 +37,7 @@ MEDICAL_PATTERNS = _patterns["MEDICAL_PATTERNS"]
 EMERGENCY_PATTERNS = _patterns["EMERGENCY_PATTERNS"]
 GREETING_PATTERNS = _patterns["GREETING_PATTERNS"]
 
-ZERO_WIDTH_RE = re.compile(r"[​‌‍﻿]")
+ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\ufeff]")  # zero-width space / non-joiner / joiner, BOM
 WHITESPACE_RE = re.compile(r"\s+")
 
 # User-facing explanations for blocked questions (English and Turkish, as in the MedLLM capstone).
