@@ -106,6 +106,7 @@ sequenceDiagram
 | Cloud database | Cloud SQL for PostgreSQL 16 with four related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
 | Documentation | Docstrings in every module and function, commented SQL, Dockerfile and scripts, this README | whole repository |
 | Option 2 | All four items: HTTPS, hash-based authentication, user accounts and access management, database secured with role-based policies | see [Security](#security-option-2) |
+| Option 1 | Kubernetes load balancing and autoscaling on GKE: load balancer in front of 1–4 pods, Horizontal Pod Autoscaler, shared Cloud SQL over a private IP, demonstrated with a load test | see [Deployment on GKE](#deployment-on-gke-load-balancing-and-autoscaling-option-1), `deploy/gke/` |
 
 We use **FastAPI** instead of Flask (the guide allows another framework when the team has
 experience with it). FastAPI also generates the OpenAPI specification and the Swagger UI.
@@ -304,12 +305,104 @@ The container runs as a non-root user, and requests probing for files such as `/
 ├── db/schema.sql            tables, indexes, roles, grants, row-level security, login functions
 ├── data/chest-xray.jsonl    knowledge-base seed data
 ├── tests/                   unit, API and database-policy tests
-├── deploy/gcp_deploy.sh     deployment to Google Cloud
+├── deploy/gcp_deploy.sh     deployment to Google Cloud (Cloud Run)
 ├── deploy/teardown.sh       deletes the Google Cloud resources
+├── deploy/gke/              Kubernetes manifests: db-init job, deployment, service, ingress, HPA
+├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL (private IP)
+├── deploy/gke_teardown.sh   deletes the GKE resources
+├── deploy/load_test.py      load generator for the autoscaling demo
 ├── docs/VIDEO_SCRIPT.md     plan for the demo video
 ├── Dockerfile
 └── .github/workflows/ci.yml runs the tests on every push
 ```
+
+## Deployment on GKE: load balancing and autoscaling (Option 1)
+
+The same container image also runs on **Google Kubernetes Engine** behind a Google load balancer,
+with a **Horizontal Pod Autoscaler** that adds API pods when traffic grows and removes them when it
+drops. All pods share one **Cloud SQL** database reached over a private IP, so no pod keeps any data.
+
+- **Web app and REST API on GKE:** https://cloudmed.emrecimen.com
+
+```mermaid
+flowchart LR
+    client["Clients<br/>browsers · load_test.py"]
+    subgraph GCP["Google Cloud · project cloudmed-gke-523 · europe-west1"]
+        lb["External Application Load Balancer<br/>(GKE Ingress) · static IP · managed TLS cert<br/>health check GET /health"]
+        subgraph GKE["GKE cluster cloudmed-cluster · 2 × e2-medium nodes (VMs)"]
+            hpa["HorizontalPodAutoscaler<br/>1–4 pods · CPU target 50 %"]
+            pods["cloudmed-api pods<br/>FastAPI · stateless"]
+            job["Job cloudmed-db-init"]
+        end
+        sql[("Cloud SQL · PostgreSQL 16<br/>private IP only · TLS")]
+        ar["Artifact Registry"]
+        cb["Cloud Build"]
+        sm["Secret Manager"]
+    end
+    client -- "HTTPS" --> lb
+    lb -- "spreads requests over ready pods" --> pods
+    hpa -. "adds / removes pods" .-> pods
+    pods -- "VPC private IP :5432" --> sql
+    job -- "schema · roles · seed" --> sql
+    cb -- "docker build + push" --> ar
+    ar --> pods
+    sm -. "Kubernetes Secrets" .-> pods
+```
+
+| Piece | What it does here |
+|---|---|
+| GKE Standard cluster | Two `e2-medium` Compute Engine VMs (the nodes) run the pods |
+| Deployment `cloudmed-api` | Identical, stateless FastAPI pods; readiness probe `GET /health` (database reachable), liveness probe on the port |
+| HorizontalPodAutoscaler | 1 to 4 pods. Adds pods when average CPU exceeds 50 % of the pod's request (200m); removes them 60 s after the load is gone |
+| Ingress → external Application Load Balancer | One global static IP for all pods, container-native load balancing (requests go straight to pod IPs), health checks, Google-managed TLS certificate, HTTP → HTTPS redirect |
+| Cloud SQL for PostgreSQL 16 | One database for every pod. No public IP: reachable only inside the VPC through private services access (VPC peering); only encrypted connections accepted (`PGSSLMODE=require`) |
+| Job `cloudmed-db-init` | Runs `python -m app.db_init` once per deployment with the administrator credentials, which the API pods never receive |
+| Secret Manager → Kubernetes Secrets | Generated passwords and keys; the API pods get only `DB_PASSWORD`, `JWT_SECRET`, `LLM_API_KEY` |
+| IAM | The nodes run as `cloudmed-gke-nodes`, which can only write logs/metrics and pull images |
+
+**Why the pods can scale freely.** HTTP requests are stateless (JWT in every request) and all
+persistent data is in Cloud SQL. A new pod can therefore serve any request immediately, and a
+removed pod loses nothing. Each pod keeps at most 5 database connections, so 4 pods use at most 20,
+below the limit of the `db-f1-micro` instance; this is why `maxReplicas` is 4.
+
+**Scaling pods versus scaling VMs.** The HPA changes the number of *pods* (containers) on the
+existing nodes within seconds. GKE could also change the number of *nodes* (VMs) with the cluster
+autoscaler, which takes minutes; the two nodes have room for all four pods, so this project scales
+pods only.
+
+### Deploy
+
+```bash
+PROJECT_ID=<project-id> DOMAIN=<your.domain> bash deploy/gke_deploy.sh
+```
+
+The script enables the APIs, creates the secrets, the private network peering, Cloud SQL, the GKE
+cluster, the static IP and the image, runs the database job and applies the manifests in
+`deploy/gke/`. Point the domain's DNS `A` record to the printed IP; the certificate becomes Active
+15–60 minutes later. Run the script again then to switch on the HTTP → HTTPS redirect.
+`deploy/gke_teardown.sh` deletes everything.
+
+Running costs about USD 3 per day (two `e2-medium` nodes, the load balancer, `db-f1-micro`;
+the GKE management fee is covered by Google's free-tier credit for one zonal cluster). Between
+demos, pause the nodes and the database (about USD 0.70 per day, data is kept):
+
+| Task | Command |
+|---|---|
+| Pause | `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=0 --zone=europe-west1-b` and `gcloud sql instances patch cloudmed-db --activation-policy=NEVER` |
+| Resume (~5 min) | `gcloud sql instances patch cloudmed-db --activation-policy=ALWAYS` and `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=2 --zone=europe-west1-b`, then check `kubectl -n cloudmed get pods` and `https://<domain>/health` |
+
+### Demonstrating load balancing and autoscaling
+
+```bash
+kubectl -n cloudmed get hpa,pods -o wide -w                                              # terminal 1
+python3 deploy/load_test.py https://cloudmed.emrecimen.com --workers 8 --duration 180   # terminal 2
+```
+
+`load_test.py` (standard library, same idea as the Lab 11 load test) registers a throw-away account
+and logs in from several threads. Each login verifies a 600 000-round PBKDF2 hash, so CPU rises,
+the HPA adds pods, and the script's per-pod counts (response header `X-Served-By`, which carries
+the pod name) show the load balancer spreading the requests over the new pods. About a minute
+after the test ends, the HPA removes the extra pods one by one.
 
 ## Run locally and test
 
