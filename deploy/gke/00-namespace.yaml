@@ -1,0 +1,5 @@
+# All CloudMed Kubernetes objects live in their own namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudmed

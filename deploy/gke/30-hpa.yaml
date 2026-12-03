@@ -1,0 +1,40 @@
+# =============================================================================
+# Horizontal Pod Autoscaler: 1 to 4 API pods, driven by average CPU usage.
+#
+# * Target 50 % of the pod's CPU request (200m), i.e. ~100m per pod on average.
+#   Logins hash passwords with 600 000 PBKDF2 rounds, so a load test against
+#   /api/v1/auth/login raises CPU quickly (deploy/load_test.py).
+# * Scale-up reacts immediately (up to +2 pods per 15 s). Scale-down waits only
+#   60 s (Kubernetes default: 300 s) and removes one pod per 30 s, so both
+#   directions are visible in a short demo.
+# * Max 4 pods x 5 pooled connections (app/db.py) = 20, below the ~25
+#   connections a db-f1-micro Cloud SQL instance allows.
+# =============================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: cloudmed-api
+  namespace: cloudmed
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cloudmed-api
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - { type: Pods, value: 2, periodSeconds: 15 }
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 30 }

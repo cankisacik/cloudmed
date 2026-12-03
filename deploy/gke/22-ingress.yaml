@@ -1,0 +1,45 @@
+# =============================================================================
+# Ingress -> Google Cloud external Application Load Balancer (HTTP(S), layer 7).
+#
+# * Global static IP `cloudmed-ip`; DNS: cloudmed.emrecimen.com  A  <that IP>.
+# * Google-managed TLS certificate for the domain (HTTPS, Option 2 item 1).
+# * The load balancer exists even with a single pod: it is the one public entry
+#   point, health-checks the pods and spreads requests once the HPA adds more.
+# * The FrontendConfig (HTTP -> HTTPS redirect) is attached by
+#   deploy/gke_deploy.sh only after the certificate is Active, so the site
+#   stays reachable over plain HTTP while the certificate is being issued.
+# =============================================================================
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: cloudmed-cert
+  namespace: cloudmed
+spec:
+  domains:
+    - __DOMAIN__
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: cloudmed-frontend
+  namespace: cloudmed
+spec:
+  redirectToHttps:
+    enabled: true
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cloudmed
+  namespace: cloudmed
+  annotations:
+    kubernetes.io/ingress.class: gce  # external Application Load Balancer
+    kubernetes.io/ingress.global-static-ip-name: cloudmed-ip
+    networking.gke.io/managed-certificates: cloudmed-cert
+spec:
+  defaultBackend:
+    service:
+      name: cloudmed-api
+      port:
+        number: 80

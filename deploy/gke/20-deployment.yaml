@@ -1,0 +1,69 @@
+# =============================================================================
+# CloudMed API on GKE: a Deployment of identical, stateless FastAPI pods.
+#
+# * No data is kept in a pod: every replica connects to the SAME Cloud SQL
+#   instance through its private IP, so any pod can serve any request and the
+#   Horizontal Pod Autoscaler (30-hpa.yaml) can add or remove pods freely.
+# * `replicas` is deliberately not set: after the first rollout the HPA owns
+#   the replica count, and re-applying this file must not reset it.
+# * The CPU request is the 100 % reference for the HPA's utilisation target.
+# __IMAGE__ and __DB_HOST__ are filled in by deploy/gke_deploy.sh.
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudmed-api
+  namespace: cloudmed
+  labels:
+    app: cloudmed-api
+spec:
+  selector:
+    matchLabels:
+      app: cloudmed-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }  # zero-downtime rollouts
+  template:
+    metadata:
+      labels:
+        app: cloudmed-api
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001  # the image's non-root user "cloudmed" (see Dockerfile)
+        runAsGroup: 10001
+      containers:
+        - name: api
+          image: __IMAGE__
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: PORT, value: "8080" }
+            - { name: DB_HOST, value: "__DB_HOST__" }  # Cloud SQL private IP, shared by every pod
+            - { name: DB_PORT, value: "5432" }
+            - { name: DB_NAME, value: cloudmed }
+            - { name: DB_USER, value: cloudmed_app }  # least-privilege role (db/schema.sql)
+            - { name: PGSSLMODE, value: require }  # TLS between pod and Cloud SQL
+            - { name: LLM_API_URL, value: "__LLM_API_URL__" }
+            - { name: LLM_MODEL, value: "__LLM_MODEL__" }
+          envFrom:
+            - secretRef:
+                name: cloudmed-api-secrets  # DB_PASSWORD, JWT_SECRET, LLM_API_KEY
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: 1000m, memory: 512Mi }
+          # Ready = can reach the database; the load balancer only sends traffic to ready pods.
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Alive = the process answers on its port (a database outage must not restart every pod).
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
