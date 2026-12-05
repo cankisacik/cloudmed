@@ -66,6 +66,7 @@ flowchart LR
     end
     llm["OpenRouter API<br/>Qwen3.8 Flash · REST"]
     openfda["openFDA API<br/>drug labels · REST"]
+    gha["GitHub Actions<br/>CI/CD on push to main"]
 
     client -- "HTTPS" --> lb
     lb -- "spreads requests over ready pods" --> pods
@@ -74,7 +75,8 @@ flowchart LR
     job -- "schema · roles · policies · seed data" --> sql
     sm -. "Kubernetes Secrets" .-> pods
     sm -. "Kubernetes Secret" .-> job
-    cb -- "docker build + push" --> ar
+    cb -- "docker build + push<br/>(gke_deploy.sh)" --> ar
+    gha -- "docker push · kubectl apply<br/>keyless (Workload Identity Federation)" --> ar
     ar --> pods
     ar --> job
     pods -- "POST /api/v1/chat/completions" --> llm
@@ -90,7 +92,8 @@ flowchart LR
 | Cloud SQL for PostgreSQL 16 | Stores accounts, consultations, messages and the knowledge base; full-text search; row-level security; no public IP |
 | Job `cloudmed-db-init` | Initialises the database (`python -m app.db_init`) with administrator credentials the API never receives |
 | Secret Manager | Database passwords, JWT signing key, OpenRouter API key and admin password; copied into two Kubernetes Secrets (one for the API, one for the job) |
-| Cloud Build, Artifact Registry | Build the Docker image in the cloud and store it |
+| Artifact Registry | Stores the Docker images, tagged with the git commit; built by GitHub Actions on every push to `main` (CI/CD) or by Cloud Build when `deploy/gke_deploy.sh` runs |
+| Workload Identity Federation | Lets GitHub Actions act as the `cloudmed-github-deployer` service account without any stored key (see [CI/CD](#cicd)) |
 | VPC + IAM | Private services access (VPC peering) to Cloud SQL; the nodes run as a service account that can only pull images and write logs/metrics |
 
 How a question is answered:
@@ -181,9 +184,11 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 
 - Errors from these services are mapped to proper status codes: timeout → 504, failure → 502,
   missing API key → 503. openFDA's "no match" (404) becomes our 404.
-- Answers are capped at 1024 tokens. URL, model and key are
-  configuration (`LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`), so any OpenAI-compatible provider can
-  be used without code changes.
+- Answers are capped at 1024 tokens. Any OpenAI-compatible provider works: the URL and model
+  default to `DEFAULT_LLM_API_URL` / `DEFAULT_LLM_MODEL` in `app/config.py` (overridable with
+  `LLM_API_URL` / `LLM_MODEL`, e.g. in a local `.env`), and the key comes from `LLM_API_KEY`. On GKE
+  the URL and model ship with the image, so changing them in `app/config.py` and merging to `main`
+  deploys the new model; the key lives in Secret Manager (`cloudmed-llm-api-key`).
 - No database connection is held while waiting for the LLM.
 - openFDA labels are reduced to a short summary (each section trimmed to 600 characters). The drug
   name is validated (`^[A-Za-z0-9][A-Za-z0-9 -]{1,59}$`) so it cannot change the openFDA query.
@@ -376,13 +381,15 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 ├── data/chest-xray.jsonl    knowledge-base seed data
 ├── tests/                   unit, API and database-policy tests
 ├── deploy/gke/              Kubernetes manifests: db-init job, deployment, service, ingress, autoscaler
-├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL
+├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL (infrastructure + first release)
+├── deploy/gke_sync_secrets.sh  Secret Manager → Kubernetes Secrets, restarts the pods
 ├── deploy/gke_cicd_setup.sh keyless GitHub Actions → GKE access (Workload Identity Federation)
 ├── deploy/gke_teardown.sh   deletes the Google Cloud resources
 ├── deploy/load_test.py      load generator for the autoscaling demo
 ├── docs/VIDEO_SCRIPT.md     plan for the demo video
 ├── Dockerfile
 ├── ruff.toml                linter rules
+├── CLAUDE.md                guide for AI coding agents working on this repository
 └── .github/workflows/ci.yml CI/CD: checks on every push, deployment to GKE on every push to main
 ```
 
@@ -407,8 +414,8 @@ every push against PostgreSQL 16 (see [CI/CD](#cicd)). Lint with `pip install ru
 ## Deploy to Google Cloud
 
 Requirements: a Google Cloud project with billing, `gcloud` (logged in), `kubectl` and
-`gke-gcloud-auth-plugin` (Cloud Shell has all three), a domain whose DNS you control, and a OpenRouter
-API key with credit (OpenRouter console → Settings → API Keys).
+`gke-gcloud-auth-plugin` (Cloud Shell has all three), a domain whose DNS you control, and an
+OpenRouter API key with credit (https://openrouter.ai/keys).
 
 ```bash
 git clone https://github.com/cankisacik/cloudmed.git && cd cloudmed
@@ -420,16 +427,21 @@ SQL instance, the GKE cluster, the static IP and the node service account, build
 Cloud Build, runs the `cloudmed-db-init` job, applies the manifests in `deploy/gke/` and checks
 `/health`. The first run takes about 20 minutes. Point the domain's DNS `A` record to the printed IP;
 the certificate becomes Active 15–60 minutes later, and running the script again then switches on
-the HTTP → HTTPS redirect. Run it again after code changes to roll out a new image.
+the HTTP → HTTPS redirect. After that, run `deploy/gke_cicd_setup.sh` once (see [CI/CD](#cicd)):
+from then on every merge to `main` deploys itself, and the script is only needed again for
+infrastructure changes.
 
 | Task | Command |
 |---|---|
 | Admin password | `gcloud secrets versions access latest --secret=cloudmed-admin-password` |
+| Set or rotate the OpenRouter key | `gcloud secrets versions add cloudmed-llm-api-key --data-file=-` (paste, Ctrl-D), then `PROJECT_ID=<id> bash deploy/gke_sync_secrets.sh` |
+| Copy any changed secret into the cluster | `PROJECT_ID=<id> bash deploy/gke_sync_secrets.sh` (restarts the pods) |
 | Pods and autoscaler | `kubectl -n cloudmed get hpa,pods -o wide` |
 | API logs | `kubectl -n cloudmed logs -l app=cloudmed-api --prefix --tail=50` |
 | SQL console | Cloud Console → SQL → `cloudmed-db` → Cloud SQL Studio (database `cloudmed`) |
 | Pause (data kept) | `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=0 --zone=europe-west1-b` and `gcloud sql instances patch cloudmed-db --activation-policy=NEVER` |
-| Resume (~5 min) | `gcloud sql instances patch cloudmed-db --activation-policy=ALWAYS` and `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=2 --zone=europe-west1-b` |
+| Resume (~5 min) | `gcloud sql instances patch cloudmed-db --activation-policy=ALWAYS` and `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=2 --zone=europe-west1-b`; if something was merged while paused, re-run the latest `deploy` job (Actions tab) |
+| Re-run a skipped deployment | Actions tab → latest CI/CD run on `main` → Re-run `deploy`, or `gh run rerun <run-id> --job <deploy-job-id>` |
 | Delete all resources | `PROJECT_ID=<id> bash deploy/gke_teardown.sh` |
 
 Costs (europe-west1 list prices): about USD 3 per day while running — two `e2-medium` nodes
@@ -485,9 +497,38 @@ it cannot read Secret Manager or change infrastructure. One-time setup, after `g
 PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh
 ```
 
-The cluster, Cloud SQL, the Ingress and the secrets stay with `deploy/gke_deploy.sh`; the pipeline
-only ships new versions of the application. While the cluster is paused (0 nodes) the `deploy` job
-skips the deployment with a warning; after resuming, re-run the job from the Actions tab.
+**What a deployment changes, and what it does not.**
+
+| Change | How it reaches production |
+|---|---|
+| Application code, prompts, guardrails, LLM URL/model (`app/config.py`), web interface | merge to `main` → new image → rolling update |
+| Database schema, roles, policies, seed data (`db/schema.sql`, `data/`) | merge to `main` → `cloudmed-db-init` job (idempotent: `CREATE … IF NOT EXISTS`, `CREATE OR REPLACE`) |
+| `deploy/gke/20-deployment.yaml`, `21-service.yaml`, `30-hpa.yaml` | merge to `main` → `kubectl apply` |
+| Secrets (passwords, JWT key, OpenRouter key) | not by CI/CD: Secret Manager, then `deploy/gke_sync_secrets.sh` |
+| Ingress, certificate, namespace, cluster, Cloud SQL, IP, IAM | not by CI/CD: `deploy/gke_deploy.sh` |
+| Workload Identity Federation, deployer account | not by CI/CD: `deploy/gke_cicd_setup.sh` |
+
+While the cluster is paused (0 nodes) the `deploy` job skips the deployment with a warning; after
+resuming, re-run the job from the Actions tab.
+
+**Development workflow.** Work on a branch and open a pull request to `main`; the five checks run on
+the pull request, and merging deploys. Run the same checks locally before pushing:
+
+```bash
+pip install ruff==0.17.6 pip-audit==2.10.1
+ruff check .                                              # lint
+pytest                                                    # needs PostgreSQL, see "Run locally and test"
+pip-audit -r requirements.txt -r requirements-dev.txt     # vulnerable dependencies
+docker build -t cloudmed-api:local .                      # the image still builds
+```
+
+A repository administrator should protect `main` (Settings → Branches → require the `lint`, `test`,
+`dependencies`, `manifests` and `image` checks), so that a red pull request cannot be merged. Without
+it, a failing check only stops the deployment. Editing files under `.github/workflows/` needs a
+GitHub token with the `workflow` scope (`gh auth refresh -s workflow`).
+
+Working with an AI coding agent (Claude Code or similar)? [`CLAUDE.md`](CLAUDE.md) describes the
+repository's commands, conventions and the rules for the shared Google Cloud project.
 
 ## License
 
