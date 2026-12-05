@@ -12,6 +12,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Security fixes Debian published after the base image was built (e.g. OpenSSL);
+# the Trivy scan in CI fails on fixable HIGH/CRITICAL vulnerabilities.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Dependencies first, so this layer stays cached when only the code changes.
