@@ -100,14 +100,23 @@ jobs:
           curl -fsSLO "${base}/kubeconform-linux-amd64.tar.gz"
           curl -fsSL "${base}/CHECKSUMS" | grep ' kubeconform-linux-amd64.tar.gz$' | sha256sum -c -
           tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
-      # GKE-specific kinds (ManagedCertificate, FrontendConfig, BackendConfig) are
-      # validated against the community CRD schema catalog.
+      # The placeholders are filled with sample values first, exactly as the deploy
+      # scripts render them. GKE-specific kinds (ManagedCertificate, FrontendConfig,
+      # BackendConfig) are validated against the community CRD schema catalog.
       - name: Validate deploy/gke/*.yaml
         run: |
+          mkdir rendered
+          for f in deploy/gke/*.yaml; do
+            sed -e 's|__IMAGE__|europe-west1-docker.pkg.dev/example/cloudmed/cloudmed-api:ci|g' \
+                -e 's|__DB_HOST__|10.0.0.3|g' -e 's|__DOMAIN__|cloudmed.example.com|g' \
+                -e 's|__LLM_API_URL__|https://llm.example.com/v1/chat/completions|g' \
+                -e 's|__LLM_MODEL__|example-model|g' "$f" > "rendered/$(basename "$f")"
+          done
+          ! grep -n '__[A-Z_]*__' rendered/*.yaml  # every placeholder must be filled
           ./kubeconform -strict -summary -output text \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            deploy/gke/
+            rendered/
 
   image:
     runs-on: ubuntu-latest
