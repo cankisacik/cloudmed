@@ -2,7 +2,7 @@
 CloudMed question-answering pipeline (cloud edition of the MedLLM capstone agent).
 
     question -> input guardrails -> knowledge-base retrieval (Cloud SQL full-text search)
-             -> LLM on RunPod (external REST call) -> output guardrails -> answer
+             -> LLM on OpenRouter (external REST call) -> output guardrails -> answer
 
 Differences from the capstone: the LangChain tool-calling agent, the local
 embedding model and MongoDB Atlas Vector Search are replaced by PostgreSQL

@@ -16,9 +16,9 @@ from dotenv import load_dotenv
 
 load_dotenv()  # no-op when there is no .env file (e.g. in a pod)
 
-# GLM-5.3 on RunPod's OpenAI-compatible Public Endpoint (see app/services/llm.py).
-DEFAULT_LLM_API_URL = "https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions"
-DEFAULT_LLM_MODEL = "glm-5.3"
+# Qwen3.8 Flash on OpenRouter (OpenAI-compatible REST API) (see app/services/llm.py).
+DEFAULT_LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_LLM_MODEL = "qwen/qwen3.8-flash"
 
 
 @dataclass(frozen=True)

@@ -29,7 +29,7 @@ cloud database (3–4 min) → options (Option 1 must be *demonstrated in practi
       `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=2 --zone=europe-west1-b`.
 - [ ] Roll out the latest code: `PROJECT_ID=cloudmed-gke-523 DOMAIN=cloudmed.emrecimen.com bash deploy/gke_deploy.sh`.
 - [ ] `curl $API/health` returns `{"status":"ok","database":"ok"}`; `kubectl -n cloudmed get hpa,pods` shows **1** pod.
-- [ ] RunPod account has credit and the secret `cloudmed-llm-api-key` exists; one consultation works end to end.
+- [ ] OpenRouter account has credit and the secret `cloudmed-llm-api-key` exists; one consultation works end to end.
 - [ ] Rehearse the load test once (segment 4a), then wait until the HPA is back at 1 pod (~2 min).
 - [ ] Demo accounts: register `alice` and `bob` (password e.g. `demo-pass-123`) in Swagger.
       Admin password: `gcloud secrets versions access latest --secret=cloudmed-admin-password` (copy **off camera**).
@@ -37,7 +37,7 @@ cloud database (3–4 min) → options (Option 1 must be *demonstrated in practi
       (`cloudmed-api`) and Gateways, Services & Ingress (`cloudmed`), SQL (`cloudmed-db`) → Cloud SQL Studio,
       Secret Manager, IAM.
 - [ ] Two terminals side by side for segment 4a, large font.
-- [ ] Never show passwords, the JWT secret or the RunPod API key on screen. Turn off notifications.
+- [ ] Never show passwords, the JWT secret or the OpenRouter API key on screen. Turn off notifications.
 - [ ] Rehearse once with a timer. Each segment must fit its time.
 - [ ] Record with Zoom/Meet/Teams (screen share + cameras), or record segments separately and join them.
 
@@ -60,7 +60,7 @@ cloud database (3–4 min) → options (Option 1 must be *demonstrated in practi
 
 > "My contribution was the integration of the external REST services and the guardrails."
 
-1. **Screen:** `app/services/llm.py`. "We call **GLM-5.3** on a **RunPod** Public Endpoint
+1. **Screen:** `app/services/llm.py`. "We call **Qwen3.8 Flash** through **OpenRouter**
    through its OpenAI-compatible REST API: an HTTPS POST with a JSON body (model, messages) and a
    Bearer key from Secret Manager. Timeouts become 504, other failures 502."
 2. **Web app** (`$API`): log in as `alice` and ask "What are the symptoms of pleural effusion?".
@@ -205,7 +205,7 @@ certificate, and our middleware adds HSTS." Optionally show the padlock → cert
 ## 5. Wrap-up — all (0:30)
 
 Each member, one sentence on camera:
-- Can Kısacık: "I built the RunPod LLM and openFDA integrations and the guardrails."
+- Can Kısacık: "I built the OpenRouter LLM and openFDA integrations and the guardrails."
 - Himmet Emre Çimen: "I built the REST API, the CRUD endpoints, authentication and access management,
   and the GKE deployment with load balancing and autoscaling."
 - Ahmetcan Teltik: "I built the Cloud SQL database, the Google Cloud deployment, HTTPS and the database policies."

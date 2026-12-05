@@ -4,7 +4,7 @@
 
 CloudMed is a medical question-answering REST API running on Google Cloud. A user asks a health
 question; CloudMed finds the most relevant entries in its medical knowledge base, asks a large
-language model (GLM-5.3) to answer using that evidence, and stores the whole consultation in
+language model (Qwen3.8 Flash) to answer using that evidence, and stores the whole consultation in
 Cloud SQL. It can also look up official drug information from the openFDA API.
 
 It runs on **Google Kubernetes Engine (GKE)** behind a Google load balancer: a Horizontal Pod
@@ -23,7 +23,7 @@ CloudMed is an educational project and does not replace professional medical adv
 
 | Member | Contribution |
 |---|---|
-| Can Kısacık | External REST services (LLM client for RunPod, openFDA client), prompt-safety guardrails, architecture |
+| Can Kısacık | External REST services (LLM client for OpenRouter, openFDA client), prompt-safety guardrails, architecture |
 | Himmet Emre Çimen | REST API and CRUD endpoints, hash-based authentication, user accounts and access management, tests |
 | Ahmetcan Teltik | Cloud SQL database, deployment on Google Cloud, HTTPS, database role-based policies |
 
@@ -64,7 +64,7 @@ flowchart LR
         ar["Artifact Registry"]
         cb["Cloud Build"]
     end
-    llm["RunPod Public Endpoint<br/>GLM-5.3 · REST"]
+    llm["OpenRouter API<br/>Qwen3.8 Flash · REST"]
     openfda["openFDA API<br/>drug labels · REST"]
 
     client -- "HTTPS" --> lb
@@ -77,7 +77,7 @@ flowchart LR
     cb -- "docker build + push" --> ar
     ar --> pods
     ar --> job
-    pods -- "POST /v2/b1dd8hy2hqo1nb/openai/v1/chat/completions" --> llm
+    pods -- "POST /api/v1/chat/completions" --> llm
     pods -- "GET /drug/label.json" --> openfda
 ```
 
@@ -89,7 +89,7 @@ flowchart LR
 | Ingress → external Application Load Balancer | One global static IP for all pods, container-native load balancing (straight to pod IPs), health checks, Google-managed TLS certificate, HTTP → HTTPS redirect |
 | Cloud SQL for PostgreSQL 16 | Stores accounts, consultations, messages and the knowledge base; full-text search; row-level security; no public IP |
 | Job `cloudmed-db-init` | Initialises the database (`python -m app.db_init`) with administrator credentials the API never receives |
-| Secret Manager | Database passwords, JWT signing key, RunPod API key and admin password; copied into two Kubernetes Secrets (one for the API, one for the job) |
+| Secret Manager | Database passwords, JWT signing key, OpenRouter API key and admin password; copied into two Kubernetes Secrets (one for the API, one for the job) |
 | Cloud Build, Artifact Registry | Build the Docker image in the cloud and store it |
 | VPC + IAM | Private services access (VPC peering) to Cloud SQL; the nodes run as a service account that can only pull images and write logs/metrics |
 
@@ -101,7 +101,7 @@ sequenceDiagram
     participant LB as Load balancer
     participant API as API pod (FastAPI)
     participant DB as Cloud SQL
-    participant LLM as RunPod (GLM-5.3)
+    participant LLM as OpenRouter (Qwen3.8 Flash)
     C->>LB: POST /api/v1/consultations with Bearer token (HTTPS)
     LB->>API: forward to one ready pod
     API->>DB: load the account and its current role
@@ -119,7 +119,7 @@ sequenceDiagram
 | Requirement | How CloudMed covers it | Code |
 |---|---|---|
 | REST API for the application domain, REST-conformant responses | 20 endpoints over 6 resources with `GET`, `POST`, `PUT`, `PATCH`, `DELETE`; status codes 200, 201 with `Location`, 204, 400, 401 with `WWW-Authenticate`, 403, 404, 409, 422, 502, 503, 504; pagination; OpenAPI document generated from the code | `app/routers/`, `app/schemas.py`, `app/errors.py` |
-| External REST services | RunPod Public Endpoint running GLM-5.3 for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
+| External REST services | OpenRouter API serving Qwen3.8 Flash for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
 | Cloud database | Cloud SQL for PostgreSQL 16 with four related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
 | Documentation | Docstrings in every module and function, commented SQL, Kubernetes manifests, Dockerfile and scripts, this README | whole repository |
 | Option 1 | Kubernetes load balancing and autoscaling on GKE: load balancer in front of 1–4 pods, Horizontal Pod Autoscaler, shared Cloud SQL over a private IP, demonstrated with a load test | see [Load balancing and autoscaling](#load-balancing-and-autoscaling-option-1), `deploy/gke/` |
@@ -176,7 +176,7 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 
 | Service | Endpoint | Used for |
 |---|---|---|
-| RunPod Public Endpoint (GLM-5.3) | `POST https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
+| OpenRouter (Qwen3.8 Flash) | `POST https://openrouter.ai/api/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
 | openFDA | `GET https://api.fda.gov/drug/label.json` | Drug label data, searched by brand or generic name |
 
 - Errors from these services are mapped to proper status codes: timeout → 504, failure → 502,
@@ -295,7 +295,7 @@ All four Option 2 items are implemented and covered by tests (`tests/test_api.py
 **1. HTTPS.** The load balancer serves `cloudmed.emrecimen.com` with a Google-managed certificate
 and redirects plain HTTP to HTTPS (301). The API adds `Strict-Transport-Security` and other security
 headers to every response (`app/middleware.py`). Connections from the pods to Cloud SQL (TLS
-required, private network), RunPod and openFDA are encrypted as well.
+required, private network), OpenRouter and openFDA are encrypted as well.
 
 **2. Hash-based authentication.** Passwords are stored only as PBKDF2-HMAC-SHA256 hashes with a
 random 16-byte salt and 600 000 iterations (`pbkdf2_sha256$600000$<salt>$<hash>`) and are checked
@@ -333,7 +333,7 @@ Login and registration use `SECURITY DEFINER` functions (`auth_get_user`, `auth_
 and cannot create administrator accounts.
 
 On Google Cloud, the secrets are split into two Kubernetes Secrets: the API pods receive only the
-`cloudmed_app` password, the JWT key and the RunPod key; the database root and admin passwords go
+`cloudmed_app` password, the JWT key and the OpenRouter key; the database root and admin passwords go
 only to the initialisation job. The nodes run as the `cloudmed-gke-nodes` service account, which can
 only pull images and write logs and metrics. The database has no public IP. The containers run as a
 non-root user without privilege escalation and with all Linux capabilities dropped, and requests
@@ -370,7 +370,7 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 │   ├── guard_patterns.json  guardrail patterns (English and Turkish)
 │   ├── prompts/             system and task prompts
 │   ├── routers/             health, auth, consultations, knowledge, drugs, users
-│   ├── services/            llm.py (RunPod), openfda.py, assistant.py (answer pipeline)
+│   ├── services/            llm.py (OpenRouter), openfda.py, assistant.py (answer pipeline)
 │   └── db_init.py           database initialisation
 ├── db/schema.sql            tables, indexes, roles, grants, row-level security, login functions
 ├── data/chest-xray.jsonl    knowledge-base seed data
@@ -394,7 +394,7 @@ You need Python 3.12 and PostgreSQL 15 or newer, for example
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
-cp .env.example .env          # set the passwords, JWT_SECRET and LLM_API_KEY (RunPod API key)
+cp .env.example .env          # set the passwords, JWT_SECRET and LLM_API_KEY (OpenRouter API key)
 python -m app.db_init         # schema, roles, policies, seed data, admin account
 uvicorn app.main:app --reload # open http://127.0.0.1:8000/docs
 ```
@@ -407,8 +407,8 @@ every push against PostgreSQL 16 (see [CI/CD](#cicd)). Lint with `pip install ru
 ## Deploy to Google Cloud
 
 Requirements: a Google Cloud project with billing, `gcloud` (logged in), `kubectl` and
-`gke-gcloud-auth-plugin` (Cloud Shell has all three), a domain whose DNS you control, and a RunPod
-API key with credit (RunPod console → Settings → API Keys).
+`gke-gcloud-auth-plugin` (Cloud Shell has all three), a domain whose DNS you control, and a OpenRouter
+API key with credit (OpenRouter console → Settings → API Keys).
 
 ```bash
 git clone https://github.com/cankisacik/cloudmed.git && cd cloudmed
@@ -435,8 +435,7 @@ the HTTP → HTTPS redirect. Run it again after code changes to roll out a new i
 Costs (europe-west1 list prices): about USD 3 per day while running — two `e2-medium` nodes
 (USD 1.77), the load balancer (USD 0.60), `db-f1-micro` (USD 0.25), node IPs and disks (USD 0.38).
 The GKE management fee is covered by Google's free-tier credit for one zonal cluster. Paused, it costs
-about USD 0.70 per day. GLM-5.3 on RunPod is billed per token (USD 0.77 per million input tokens,
-USD 2.42 per million output tokens), well under one cent per answer.
+about USD 0.70 per day. Qwen3.8 Flash on OpenRouter is billed per token (USD 0.15 per million input tokens, USD 0.47 per million output tokens), well under one cent per answer.
 
 ## CI/CD
 

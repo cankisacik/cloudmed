@@ -32,7 +32,7 @@ in a curated knowledge base, and stores every consultation in **Cloud SQL for
 PostgreSQL**. It runs on **Google Kubernetes Engine** behind a load balancer that
 spreads requests over 1-4 autoscaled pods.
 
-* External REST services: **RunPod** (GLM-5.3 LLM) and **openFDA** (drug labels)
+* External REST services: **OpenRouter** (Qwen3.8 Flash LLM) and **openFDA** (drug labels)
 * Security: HTTPS, PBKDF2 password hashing, HS256 JWT, roles, PostgreSQL row-level security
 
 How to try it: `POST /api/v1/auth/register`, then click **Authorize** and log in.

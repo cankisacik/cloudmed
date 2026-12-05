@@ -1,18 +1,18 @@
 """
 External REST service #1: the LLM chat-completions API.
 
-CloudMed generates its answers with GLM-5.3 (Z.ai), served by a
-RunPod Public Endpoint that speaks the OpenAI-compatible REST protocol:
+CloudMed generates its answers with Qwen3.8 Flash, served through
+OpenRouter, which speaks the OpenAI-compatible REST protocol:
 
-    POST https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions
-    Authorization: Bearer <RunPod API key>
-    {"model": "glm-5.3", "messages": [...], "max_tokens": 1024}
+    POST https://openrouter.ai/api/v1/chat/completions
+    Authorization: Bearer <OpenRouter API key>
+    {"model": "qwen/qwen3.8-flash", "messages": [...], "max_tokens": 1024}
 
 and reads `choices[0].message.content` from the JSON response. URL, model and
 key come from LLM_API_URL / LLM_MODEL / LLM_API_KEY, so any OpenAI-compatible
-provider (e.g. OpenRouter) works without code changes.
+provider works without code changes.
 
-GLM-5.3 costs about USD 0.0006 per answer (365 input + ~120 output tokens);
+Qwen3.8 Flash costs about USD 0.0001 per answer (365 input + ~120 output tokens);
 max_tokens caps the cost of a single call. If a model returns inline
 <think> reasoning, only the final answer is kept.
 Failures are translated into REST-conformant errors for our own clients:

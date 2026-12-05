@@ -9,7 +9,7 @@
 #
 # Optional variables: REGION (europe-west1), ZONE (europe-west1-b), SQL_TIER
 # (db-f1-micro), NODE_COUNT (2), MACHINE_TYPE (e2-medium), LLM_API_URL,
-# LLM_MODEL, LLM_API_KEY (RunPod API key; asked once if missing and interactive).
+# LLM_MODEL, LLM_API_KEY (OpenRouter API key; asked once if missing and interactive).
 #
 # Architecture (see README, "Deployment on GKE"):
 #
@@ -30,8 +30,8 @@ ZONE="${ZONE:-europe-west1-b}"
 SQL_TIER="${SQL_TIER:-db-f1-micro}"
 NODE_COUNT="${NODE_COUNT:-2}"
 MACHINE_TYPE="${MACHINE_TYPE:-e2-medium}"
-LLM_API_URL="${LLM_API_URL:-https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions}"
-LLM_MODEL="${LLM_MODEL:-glm-5.3}"
+LLM_API_URL="${LLM_API_URL:-https://openrouter.ai/api/v1/chat/completions}"
+LLM_MODEL="${LLM_MODEL:-qwen/qwen3.8-flash}"
 
 CLUSTER="cloudmed-cluster"
 SQL_INSTANCE="cloudmed-db"
@@ -70,7 +70,7 @@ gcloud config set project "$PROJECT_ID" >/dev/null
 
 # Ask for the only value we cannot generate, before the long-running steps.
 if ! gcloud secrets describe cloudmed-llm-api-key >/dev/null 2>&1 && [ -z "${LLM_API_KEY:-}" ] && [ -t 0 ]; then
-  read -r -s -p "RunPod API key for the LLM endpoint (Enter = skip for now): " LLM_API_KEY
+  read -r -s -p "OpenRouter API key for the LLM endpoint (Enter = skip for now): " LLM_API_KEY
   echo
 fi
 

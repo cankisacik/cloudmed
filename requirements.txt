@@ -4,7 +4,7 @@ fastapi==0.162.7          # REST framework; generates the OpenAPI spec + Swagger
 uvicorn==0.54.0           # ASGI server that runs the app inside each pod
 psycopg[binary]==3.3.9    # PostgreSQL driver for Cloud SQL
 psycopg-pool==3.3.3       # connection pool (one per container instance)
-httpx==0.28.1             # HTTP client for the external REST services (RunPod LLM endpoint, openFDA)
+httpx==0.28.1             # HTTP client for the external REST services (OpenRouter LLM API, openFDA)
 PyJWT==2.15.1             # HMAC-SHA256 (HS256) signed access tokens
 python-multipart==0.0.33  # parses the OAuth2 login form
 python-dotenv==1.2.4      # loads a local .env file during development
