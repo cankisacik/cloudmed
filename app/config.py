@@ -2,9 +2,10 @@
 Application configuration.
 
 Every setting is read from environment variables, so one container image runs
-unchanged on a laptop, in GitHub Actions and on Google Cloud Run. On Cloud Run
-the secrets (database password, JWT secret, LLM API key) are injected from
-Google Secret Manager; locally they can live in a git-ignored `.env` file.
+unchanged on a laptop, in GitHub Actions and on Google Kubernetes Engine. On
+GKE the secrets (database password, JWT secret, LLM API key) come from Google
+Secret Manager through a Kubernetes Secret; locally they can live in a
+git-ignored `.env` file.
 """
 
 import os
@@ -13,7 +14,7 @@ from functools import lru_cache
 
 from dotenv import load_dotenv
 
-load_dotenv()  # no-op when there is no .env file (e.g. on Cloud Run)
+load_dotenv()  # no-op when there is no .env file (e.g. in a pod)
 
 # GLM-5.3 on RunPod's OpenAI-compatible Public Endpoint (see app/services/llm.py).
 DEFAULT_LLM_API_URL = "https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1/chat/completions"
@@ -24,7 +25,7 @@ DEFAULT_LLM_MODEL = "glm-5.3"
 class Settings:
     """Typed view of the environment variables used by the API service."""
 
-    db_host: str  # TCP host, or the Cloud SQL Unix-socket directory /cloudsql/<instance>
+    db_host: str  # TCP host; on GKE the Cloud SQL private IP
     db_port: int
     db_name: str
     db_user: str  # least-privilege role "cloudmed_app" (see db/schema.sql)

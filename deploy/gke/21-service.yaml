@@ -1,0 +1,38 @@
+# =============================================================================
+# Service: one stable name in front of all cloudmed-api pods.
+# With the NEG annotation the Google load balancer sends requests straight to
+# the pod IPs (container-native load balancing) instead of hopping via nodes.
+# The BackendConfig sets the load balancer's health check to GET /health.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudmed-api
+  namespace: cloudmed
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "cloudmed-backend"}'
+spec:
+  type: ClusterIP
+  selector:
+    app: cloudmed-api
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: cloudmed-backend
+  namespace: cloudmed
+spec:
+  healthCheck:
+    type: HTTP
+    requestPath: /health
+    port: 8080
+    checkIntervalSec: 10
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+  timeoutSec: 300  # LLM answers can take tens of seconds
+  connectionDraining:
+    drainingTimeoutSec: 30  # finish in-flight requests when the HPA removes a pod

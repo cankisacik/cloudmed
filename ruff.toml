@@ -1,0 +1,10 @@
+# Ruff linter settings, checked in CI (.github/workflows/ci.yml, job "lint").
+# Run locally:  pip install ruff && ruff check .
+target-version = "py312"  # same Python as the container image
+line-length = 120
+
+[lint]
+# pycodestyle errors/warnings, pyflakes, import order, bugbear (likely bugs),
+# pylint errors (e.g. invisible Unicode characters in string literals).
+select = ["E", "F", "W", "I", "B", "PLE"]
+ignore = ["E501"]  # long lines are left to the authors (URLs, regexes, SQL)

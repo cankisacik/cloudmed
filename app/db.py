@@ -1,10 +1,9 @@
 """
 Cloud SQL for PostgreSQL access layer.
 
-* One psycopg connection pool per container instance, opened at start-up.
-  On Cloud Run, DB_HOST is the Unix-socket directory /cloudsql/<instance>
-  mounted by the built-in Cloud SQL connector (IAM-authorised, encrypted);
-  locally it is an ordinary TCP host.
+* One psycopg connection pool per pod, opened at start-up. On GKE, DB_HOST
+  is the private IP of Cloud SQL inside the VPC and PGSSLMODE=require
+  encrypts the connection; locally it is an ordinary TCP host.
 * `transaction(user)` is the only way the API touches the database. It opens
   a transaction and stores the caller's identity in transaction-local
   settings (`app.user_id`, `app.role`). The row-level-security policies in
@@ -45,7 +44,7 @@ def open_pool() -> None:
             "connect_timeout": 10,
         },
         min_size=1,
-        max_size=5,  # 3 Cloud Run instances x 5 stays below the db-f1-micro connection limit
+        max_size=5,  # max 4 pods (HPA) x 5 = 20 stays below the db-f1-micro connection limit
         timeout=10,  # wait at most 10 s for a free connection, then answer 503
         check=ConnectionPool.check_connection,  # discard connections Cloud SQL closed while idle
         open=False,

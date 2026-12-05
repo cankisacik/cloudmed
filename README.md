@@ -1,16 +1,20 @@
 # CloudMed
 
-[![CI](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml/badge.svg)](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml/badge.svg)](https://github.com/cankisacik/cloudmed/actions/workflows/ci.yml)
 
 CloudMed is a medical question-answering REST API running on Google Cloud. A user asks a health
 question; CloudMed finds the most relevant entries in its medical knowledge base, asks a large
 language model (GLM-5.3) to answer using that evidence, and stores the whole consultation in
 Cloud SQL. It can also look up official drug information from the openFDA API.
 
+It runs on **Google Kubernetes Engine (GKE)** behind a Google load balancer: a Horizontal Pod
+Autoscaler adds API pods when traffic grows and removes them when it drops, and every pod shares one
+Cloud SQL for PostgreSQL database reached over a private IP.
+
 Mini project for DSAI 523 – Cloud Computing and Distributed Systems.
 
-- **Web app and REST API:** https://cloudmed-api-441778400873.europe-west1.run.app
-- **Interactive API documentation (Swagger UI):** https://cloudmed-api-441778400873.europe-west1.run.app/docs
+- **Web app and REST API:** https://cloudmed.emrecimen.com
+- **Interactive API documentation (Swagger UI):** https://cloudmed.emrecimen.com/docs
 - **Demo video:** `<YouTube link>`
 
 CloudMed is an educational project and does not replace professional medical advice.
@@ -40,16 +44,22 @@ CloudMed is an educational project and does not replace professional medical adv
 - **Web interface:** a single page at `/` (log in, ask questions, follow-ups, past consultations,
   drug lookup) that only calls the REST API; served from the same HTTPS address with a strict
   Content-Security-Policy.
+- **Elastic deployment:** 1 to 4 identical API pods behind a load balancer, scaled automatically by
+  CPU load; every response names the pod that served it (`X-Served-By` header).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    client["Client<br/>browser · Swagger UI · curl"]
+    client["Clients<br/>browser · Swagger UI · curl · load_test.py"]
     subgraph GCP["Google Cloud · europe-west1"]
-        run["Cloud Run service<br/>cloudmed-api · FastAPI"]
-        job["Cloud Run job<br/>cloudmed-db-init"]
-        sql[("Cloud SQL<br/>PostgreSQL 16")]
+        lb["External Application Load Balancer<br/>GKE Ingress · static IP<br/>managed TLS certificate · health check GET /health"]
+        subgraph GKE["GKE cluster cloudmed-cluster · 2 × e2-medium nodes (VMs)"]
+            hpa["HorizontalPodAutoscaler<br/>1–4 pods · CPU target 50 %"]
+            pods["cloudmed-api pods<br/>FastAPI · stateless"]
+            job["Job cloudmed-db-init"]
+        end
+        sql[("Cloud SQL<br/>PostgreSQL 16<br/>private IP only · TLS")]
         sm["Secret Manager"]
         ar["Artifact Registry"]
         cb["Cloud Build"]
@@ -57,36 +67,43 @@ flowchart LR
     llm["RunPod Public Endpoint<br/>GLM-5.3 · REST"]
     openfda["openFDA API<br/>drug labels · REST"]
 
-    client -- "HTTPS" --> run
-    run -- "Cloud SQL connector · role cloudmed_app" --> sql
+    client -- "HTTPS" --> lb
+    lb -- "spreads requests over ready pods" --> pods
+    hpa -. "adds / removes pods" .-> pods
+    pods -- "VPC private IP · role cloudmed_app" --> sql
     job -- "schema · roles · policies · seed data" --> sql
-    sm -.-> run
-    sm -.-> job
+    sm -. "Kubernetes Secrets" .-> pods
+    sm -. "Kubernetes Secret" .-> job
     cb -- "docker build + push" --> ar
-    ar --> run
+    ar --> pods
     ar --> job
-    run -- "POST /v2/b1dd8hy2hqo1nb/openai/v1/chat/completions" --> llm
-    run -- "GET /drug/label.json" --> openfda
+    pods -- "POST /v2/b1dd8hy2hqo1nb/openai/v1/chat/completions" --> llm
+    pods -- "GET /drug/label.json" --> openfda
 ```
 
 | Google Cloud service | What it does here |
 |---|---|
-| Cloud Run (service) | Runs the FastAPI container; scales from 0 to 3 instances; public HTTPS URL with a Google-managed certificate |
-| Cloud SQL for PostgreSQL 16 | Stores accounts, consultations, messages and the knowledge base; full-text search; row-level security |
-| Cloud Run (job) | Initialises the database (`python -m app.db_init`) with administrator credentials the API never receives |
-| Secret Manager | Database passwords, JWT signing key, RunPod API key and admin password, passed to Cloud Run as environment variables |
+| Google Kubernetes Engine (Standard, zonal) | Two `e2-medium` Compute Engine VMs (the nodes) run the containers (pods) |
+| Deployment `cloudmed-api` | Identical, stateless FastAPI pods; readiness probe `GET /health` (database reachable), liveness probe on the port |
+| HorizontalPodAutoscaler | 1 to 4 pods; adds pods when average CPU exceeds 50 % of a pod's request, removes them about a minute after the load is gone |
+| Ingress → external Application Load Balancer | One global static IP for all pods, container-native load balancing (straight to pod IPs), health checks, Google-managed TLS certificate, HTTP → HTTPS redirect |
+| Cloud SQL for PostgreSQL 16 | Stores accounts, consultations, messages and the knowledge base; full-text search; row-level security; no public IP |
+| Job `cloudmed-db-init` | Initialises the database (`python -m app.db_init`) with administrator credentials the API never receives |
+| Secret Manager | Database passwords, JWT signing key, RunPod API key and admin password; copied into two Kubernetes Secrets (one for the API, one for the job) |
 | Cloud Build, Artifact Registry | Build the Docker image in the cloud and store it |
-| IAM | Two service accounts with the minimum permissions they need |
+| VPC + IAM | Private services access (VPC peering) to Cloud SQL; the nodes run as a service account that can only pull images and write logs/metrics |
 
 How a question is answered:
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant API as Cloud Run (FastAPI)
+    participant LB as Load balancer
+    participant API as API pod (FastAPI)
     participant DB as Cloud SQL
     participant LLM as RunPod (GLM-5.3)
-    C->>API: POST /api/v1/consultations with Bearer token
+    C->>LB: POST /api/v1/consultations with Bearer token (HTTPS)
+    LB->>API: forward to one ready pod
     API->>DB: load the account and its current role
     API->>API: input guardrails (422 if rejected)
     API->>DB: full-text search in knowledge_entries (top 4)
@@ -104,7 +121,8 @@ sequenceDiagram
 | REST API for the application domain, REST-conformant responses | 20 endpoints over 6 resources with `GET`, `POST`, `PUT`, `PATCH`, `DELETE`; status codes 200, 201 with `Location`, 204, 400, 401 with `WWW-Authenticate`, 403, 404, 409, 422, 502, 503, 504; pagination; OpenAPI document generated from the code | `app/routers/`, `app/schemas.py`, `app/errors.py` |
 | External REST services | RunPod Public Endpoint running GLM-5.3 for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
 | Cloud database | Cloud SQL for PostgreSQL 16 with four related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
-| Documentation | Docstrings in every module and function, commented SQL, Dockerfile and scripts, this README | whole repository |
+| Documentation | Docstrings in every module and function, commented SQL, Kubernetes manifests, Dockerfile and scripts, this README | whole repository |
+| Option 1 | Kubernetes load balancing and autoscaling on GKE: load balancer in front of 1–4 pods, Horizontal Pod Autoscaler, shared Cloud SQL over a private IP, demonstrated with a load test | see [Load balancing and autoscaling](#load-balancing-and-autoscaling-option-1), `deploy/gke/` |
 | Option 2 | All four items: HTTPS, hash-based authentication, user accounts and access management, database secured with role-based policies | see [Security](#security-option-2) |
 
 We use **FastAPI** instead of Flask (the guide allows another framework when the team has
@@ -139,10 +157,11 @@ logged-in user, **admin** = administrators only.
 | DELETE | `/api/v1/users/{id}` | admin | Delete an account and its data | 204 | 400, 401, 403, 404 |
 
 Every `201` response carries a `Location` header pointing to the new resource. Errors return
-`{"detail": "..."}`; questions rejected by the guardrails also return the safety verdict.
+`{"detail": "..."}`; questions rejected by the guardrails also return the safety verdict. Every
+response carries `X-Served-By: <pod name>`.
 
 ```bash
-API=https://cloudmed-api-441778400873.europe-west1.run.app
+API=https://cloudmed.emrecimen.com
 curl -i -X POST $API/api/v1/auth/register -H 'Content-Type: application/json' \
      -d '{"username": "alice", "password": "correct-horse-42"}'
 TOKEN=$(curl -s -X POST $API/api/v1/auth/login -d 'username=alice&password=correct-horse-42' \
@@ -171,10 +190,11 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 
 ## Database (Cloud SQL)
 
-Cloud SQL for PostgreSQL 16, Enterprise edition, `db-f1-micro`. Cloud Run connects through the
-built-in Cloud SQL connector (Unix socket `/cloudsql/<project>:<region>:cloudmed-db`, authorised by
-IAM and encrypted). The instance has no authorised networks, so it cannot be reached directly from
-the internet.
+Cloud SQL for PostgreSQL 16, Enterprise edition, `db-f1-micro`, outside the cluster so that every
+pod uses the same data. The instance has **no public IP**: through private services access (VPC
+peering) it gets an address inside the project's VPC, and the pods connect to that private IP on
+port 5432. The instance accepts encrypted connections only, and the pods require TLS
+(`PGSSLMODE=require`).
 
 ```mermaid
 erDiagram
@@ -217,21 +237,65 @@ erDiagram
 - **Retrieval:** `knowledge_entries.search` is a generated `tsvector` column with a GIN index. The
   question's stemmed words are combined into an OR query, ranked with `ts_rank`, and the top four
   entries are sent to the LLM, which cites them as `[KB#id]`. Their ids are stored in `messages.sources`.
-- **Initialisation:** `app/db_init.py`, run as the Cloud Run job `cloudmed-db-init`, applies
-  `db/schema.sql`, sets the role passwords from Secret Manager, loads `data/chest-xray.jsonl` and
-  creates the administrator account. Running it again changes nothing that is already in place.
-- **Connections:** one psycopg pool per Cloud Run instance (at most 5 connections; 3 instances × 5 stay
-  under the `db-f1-micro` limit). If the database is unreachable the API answers 503 instead of hanging.
+- **Initialisation:** `app/db_init.py`, run as the Kubernetes Job `cloudmed-db-init` on every
+  deployment, applies `db/schema.sql`, sets the role passwords from Secret Manager, loads
+  `data/chest-xray.jsonl` and creates the administrator account. Running it again changes nothing
+  that is already in place.
+- **Connections:** one psycopg pool per pod (at most 5 connections; 4 pods × 5 = 20 stay under the
+  `db-f1-micro` limit, which is why the autoscaler stops at 4). If the database is unreachable the
+  API answers 503 instead of hanging, and the pod is taken out of the load balancer until it is ready again.
+
+## Load balancing and autoscaling (Option 1)
+
+**Why the pods can scale freely.** HTTP requests are stateless (a JWT in every request) and all
+persistent data is in Cloud SQL. A new pod can therefore serve any request immediately, and a
+removed pod loses nothing.
+
+| Kubernetes object | Settings (`deploy/gke/`) |
+|---|---|
+| Deployment `cloudmed-api` | CPU request 200m, limit 1 CPU; rolling updates with no unavailable pod; runs as a non-root user |
+| Service + BackendConfig | Container-native load balancing (network endpoint groups); health check `GET /health` every 10 s; 30 s connection draining when a pod is removed |
+| Ingress + ManagedCertificate + FrontendConfig | External Application Load Balancer on the static IP `cloudmed-ip`, certificate for `cloudmed.emrecimen.com`, HTTP → HTTPS redirect |
+| HorizontalPodAutoscaler | `minReplicas: 1`, `maxReplicas: 4`, target 50 % average CPU utilisation; scale up at once (up to +2 pods per 15 s), scale down after 60 s (1 pod per 30 s) |
+
+The load balancer exists even with one pod: it is the single public entry point and health-checks
+the pods. When the HPA adds pods, the load balancer starts sending them requests as soon as they are ready.
+
+**Scaling pods versus scaling VMs.** The HPA changes the number of *pods* (containers) on the
+existing nodes within seconds. GKE could also change the number of *nodes* (VMs) with the cluster
+autoscaler, which takes minutes; the two nodes have room for all four pods, so CloudMed scales pods only.
+
+### Demonstration
+
+```bash
+kubectl -n cloudmed get hpa,pods -o wide -w                                              # terminal 1
+python3 deploy/load_test.py https://cloudmed.emrecimen.com --workers 8 --duration 180   # terminal 2
+```
+
+`load_test.py` (standard library, same idea as the Lab 11 load test) registers a throw-away account
+and logs in from several threads. Each login verifies a 600 000-round PBKDF2 hash, so CPU rises,
+the HPA adds pods, and the script's per-pod counts (from the `X-Served-By` header) show the load
+balancer spreading the requests over the new pods. About a minute after the test ends, the HPA
+removes the extra pods one by one.
+
+Measured on 3 December 2026 (8 workers, 150 s, all 406 requests answered 200):
+
+| Time | Pods | Throughput | Mean latency |
+|---|---|---|---|
+| 0–25 s | 1 | ~1.2 logins/s | ~6 s |
+| 30–50 s | 2 → 3 → 4 (CPU 497 % of target) | rising | falling |
+| 50–150 s | 4 | ~3.2 logins/s | ~2.5 s |
+| after the test | 4 → 3 → 2 → 1 within ~2 minutes | | |
 
 ## Security (Option 2)
 
 All four Option 2 items are implemented and covered by tests (`tests/test_api.py`,
 `tests/test_database_policies.py`).
 
-**1. HTTPS.** Cloud Run serves the API only over HTTPS with a Google-managed certificate and
-redirects plain HTTP to HTTPS. The API adds `Strict-Transport-Security` and other security headers
-to every response (`app/middleware.py`). Connections from the API to Cloud SQL, RunPod and openFDA
-are encrypted as well.
+**1. HTTPS.** The load balancer serves `cloudmed.emrecimen.com` with a Google-managed certificate
+and redirects plain HTTP to HTTPS (301). The API adds `Strict-Transport-Security` and other security
+headers to every response (`app/middleware.py`). Connections from the pods to Cloud SQL (TLS
+required, private network), RunPod and openFDA are encrypted as well.
 
 **2. Hash-based authentication.** Passwords are stored only as PBKDF2-HMAC-SHA256 hashes with a
 random 16-byte salt and 600 000 iterations (`pbkdf2_sha256$600000$<salt>$<hash>`) and are checked
@@ -268,20 +332,27 @@ Login and registration use `SECURITY DEFINER` functions (`auth_get_user`, `auth_
 `auth_register_user`) with a fixed `search_path`, so the API role never reads password hashes directly
 and cannot create administrator accounts.
 
-On Google Cloud, the `cloudmed-api` service account has only `roles/cloudsql.client` and read access
-to three secrets; the database root password is available only to the `cloudmed-dbinit` account.
-The container runs as a non-root user, and requests probing for files such as `/.env` or
-`/wp-admin` are rejected.
+On Google Cloud, the secrets are split into two Kubernetes Secrets: the API pods receive only the
+`cloudmed_app` password, the JWT key and the RunPod key; the database root and admin passwords go
+only to the initialisation job. The nodes run as the `cloudmed-gke-nodes` service account, which can
+only pull images and write logs and metrics. The database has no public IP. The containers run as a
+non-root user without privilege escalation and with all Linux capabilities dropped, and requests
+probing for files such as `/.env` or `/wp-admin` are rejected.
 
 ## Design decisions
 
 | Decision | Reason |
 |---|---|
-| Cloud Run instead of a virtual machine | Scales to zero, Google manages HTTPS and certificates, nothing to patch |
+| GKE instead of Cloud Run or a single VM | An explicit load balancer, health checks and a Horizontal Pod Autoscaler (Option 1); new pods start in seconds on VMs that Google manages |
+| Cloud SQL outside the cluster | One database shared by every pod, so pods stay stateless; Google runs, patches and backs up PostgreSQL |
+| Private IP for Cloud SQL | The database cannot be reached from the internet; pods connect directly inside the VPC, with no proxy container |
+| Scale pods, not VMs | Pods start in seconds, VMs in minutes; two nodes have room for the maximum of four pods |
+| CPU as the scaling metric | Built into Kubernetes; logins (PBKDF2) make CPU a good signal of load for this API |
 | Cloud SQL for PostgreSQL | Related data with foreign keys and transactions, database roles and row-level security, built-in full-text search |
 | Full-text search instead of a vector database | The knowledge base is small and curated; retrieval stays inside the same managed database |
-| LLM through a REST API instead of a local model | No GPU or large model files in the container, so the image is small and starts quickly |
+| LLM through a REST API instead of a local model | No GPU or large model files in the container, so the image is small and pods start quickly |
 | Secret Manager for all credentials | No secrets in the repository, the image or CI |
+| Workload Identity Federation for CI/CD | GitHub Actions gets a short-lived Google token per run; there is no service-account key to leak or rotate |
 
 ## Project structure
 
@@ -293,7 +364,7 @@ The container runs as a non-root user, and requests probing for files such as `/
 │   ├── security.py          password hashing, JWT, authentication dependencies
 │   ├── errors.py            exceptions and their HTTP status codes
 │   ├── schemas.py           request and response models
-│   ├── middleware.py        security headers, blocking of scanner requests
+│   ├── middleware.py        security headers, X-Served-By, blocking of scanner requests
 │   ├── static/              web interface (index.html, app.js, style.css)
 │   ├── guard.py             prompt-safety guardrails
 │   ├── guard_patterns.json  guardrail patterns (English and Turkish)
@@ -304,11 +375,15 @@ The container runs as a non-root user, and requests probing for files such as `/
 ├── db/schema.sql            tables, indexes, roles, grants, row-level security, login functions
 ├── data/chest-xray.jsonl    knowledge-base seed data
 ├── tests/                   unit, API and database-policy tests
-├── deploy/gcp_deploy.sh     deployment to Google Cloud
-├── deploy/teardown.sh       deletes the Google Cloud resources
+├── deploy/gke/              Kubernetes manifests: db-init job, deployment, service, ingress, autoscaler
+├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL
+├── deploy/gke_cicd_setup.sh keyless GitHub Actions → GKE access (Workload Identity Federation)
+├── deploy/gke_teardown.sh   deletes the Google Cloud resources
+├── deploy/load_test.py      load generator for the autoscaling demo
 ├── docs/VIDEO_SCRIPT.md     plan for the demo video
 ├── Dockerfile
-└── .github/workflows/ci.yml runs the tests on every push
+├── ruff.toml                linter rules
+└── .github/workflows/ci.yml CI/CD: checks on every push, deployment to GKE on every push to main
 ```
 
 ## Run locally and test
@@ -327,34 +402,93 @@ uvicorn app.main:app --reload # open http://127.0.0.1:8000/docs
 Run the tests with `pytest`. The API and database tests use the PostgreSQL server above (same
 `DB_*` settings as the app) and create throw-away accounts, so use a separate `DB_NAME` to keep
 development data clean. The external services are mocked. GitHub Actions runs the same tests on
-every push against PostgreSQL 16.
+every push against PostgreSQL 16 (see [CI/CD](#cicd)). Lint with `pip install ruff && ruff check .`.
 
 ## Deploy to Google Cloud
 
-Requirements: a Google Cloud project with billing, an authenticated `gcloud` CLI (Cloud Shell has
-one), and a RunPod API key with credit (RunPod console → Settings → API Keys).
+Requirements: a Google Cloud project with billing, `gcloud` (logged in), `kubectl` and
+`gke-gcloud-auth-plugin` (Cloud Shell has all three), a domain whose DNS you control, and a RunPod
+API key with credit (RunPod console → Settings → API Keys).
 
 ```bash
 git clone https://github.com/cankisacik/cloudmed.git && cd cloudmed
-PROJECT_ID=<your-project-id> bash deploy/gcp_deploy.sh
+PROJECT_ID=<your-project-id> DOMAIN=<your.domain> bash deploy/gke_deploy.sh
 ```
 
-The script enables the required APIs, creates the secrets, the Cloud SQL instance, the Artifact
-Registry repository and the two service accounts, builds the image with Cloud Build, runs the
-`cloudmed-db-init` job, deploys the `cloudmed-api` service and checks `/health`. The first run takes
-about 15 minutes; run it again after code changes to deploy a new revision.
+The script enables the required APIs, creates the secrets, the private network peering, the Cloud
+SQL instance, the GKE cluster, the static IP and the node service account, builds the image with
+Cloud Build, runs the `cloudmed-db-init` job, applies the manifests in `deploy/gke/` and checks
+`/health`. The first run takes about 20 minutes. Point the domain's DNS `A` record to the printed IP;
+the certificate becomes Active 15–60 minutes later, and running the script again then switches on
+the HTTP → HTTPS redirect. Run it again after code changes to roll out a new image.
 
 | Task | Command |
 |---|---|
 | Admin password | `gcloud secrets versions access latest --secret=cloudmed-admin-password` |
-| Service logs | `gcloud run services logs read cloudmed-api --region=europe-west1` |
+| Pods and autoscaler | `kubectl -n cloudmed get hpa,pods -o wide` |
+| API logs | `kubectl -n cloudmed logs -l app=cloudmed-api --prefix --tail=50` |
 | SQL console | Cloud Console → SQL → `cloudmed-db` → Cloud SQL Studio (database `cloudmed`) |
-| Stop the database, keep the data | `gcloud sql instances patch cloudmed-db --activation-policy=NEVER` |
-| Delete all resources | `PROJECT_ID=<id> bash deploy/teardown.sh` |
+| Pause (data kept) | `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=0 --zone=europe-west1-b` and `gcloud sql instances patch cloudmed-db --activation-policy=NEVER` |
+| Resume (~5 min) | `gcloud sql instances patch cloudmed-db --activation-policy=ALWAYS` and `gcloud container clusters resize cloudmed-cluster --node-pool=default-pool --num-nodes=2 --zone=europe-west1-b` |
+| Delete all resources | `PROJECT_ID=<id> bash deploy/gke_teardown.sh` |
 
-Costs: Cloud Run scales to zero and a demo stays within its free tier. The `db-f1-micro` Cloud SQL
-instance costs about USD 10 per month. GLM-5.3 on RunPod is billed per token (USD 0.77 per
-million input tokens, USD 2.42 per million output tokens), well under one cent per answer.
+Costs (europe-west1 list prices): about USD 3 per day while running — two `e2-medium` nodes
+(USD 1.77), the load balancer (USD 0.60), `db-f1-micro` (USD 0.25), node IPs and disks (USD 0.38).
+The GKE management fee is covered by Google's free-tier credit for one zonal cluster. Paused, it costs
+about USD 0.70 per day. GLM-5.3 on RunPod is billed per token (USD 0.77 per million input tokens,
+USD 2.42 per million output tokens), well under one cent per answer.
+
+## CI/CD
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub
+Actions. Every push to `main` — a merged pull request or a direct push — that passes all checks is
+deployed to GKE automatically.
+
+```mermaid
+flowchart LR
+  push["git push / merged PR"] --> lint["lint<br/>ruff"]
+  push --> test["test<br/>pytest + PostgreSQL 16"]
+  push --> deps["dependencies<br/>pip-audit"]
+  push --> k8s["manifests<br/>kubeconform"]
+  push --> img["image<br/>docker build + Trivy"]
+  lint & test & deps & k8s & img -->|"all green, branch main"| deploy
+  subgraph deploy["deploy (main only)"]
+    direction TB
+    auth["sign in to Google Cloud<br/>Workload Identity Federation"] --> build["build + push image<br/>Artifact Registry, tag = commit"]
+    build --> dbinit["db-init job<br/>(idempotent schema)"]
+    dbinit --> roll["rolling update<br/>maxSurge 1, maxUnavailable 0"]
+    roll --> smoke["smoke test<br/>https://…/health"]
+    smoke -->|fails| undo["kubectl rollout undo"]
+  end
+```
+
+| Job | What it checks |
+|---|---|
+| `lint` | [ruff](https://docs.astral.sh/ruff/) static analysis with the rules in `ruff.toml` |
+| `test` | the whole pytest suite against a real PostgreSQL 16 server, including the row-level-security policies |
+| `dependencies` | [pip-audit](https://github.com/pypa/pip-audit): known vulnerabilities in the pinned Python packages |
+| `manifests` | [kubeconform](https://github.com/yannh/kubeconform): `deploy/gke/*.yaml` against the Kubernetes and GKE CRD schemas |
+| `image` | the Docker image builds, and [Trivy](https://trivy.dev) finds no fixable HIGH or CRITICAL vulnerability in it |
+| `deploy` | `main` only, after all checks: builds and pushes the image, runs the `cloudmed-db-init` job, rolls the pods to the new image, smoke-tests `https://cloudmed.emrecimen.com/health`, and rolls back if the rollout or the smoke test fails |
+
+**Zero-downtime deployment.** The Deployment's rolling update starts one new pod at a time and stops an
+old pod only after the new one passes its readiness probe, so the load balancer always has a healthy pod.
+`X-Served-By` shows the switch from old to new pod names.
+
+**Keyless access to Google Cloud.** GitHub Actions has no Google credentials stored anywhere. Each run
+asks GitHub for a signed OIDC token, and Google's Security Token Service exchanges it for a short-lived
+token of the `cloudmed-github-deployer` service account — only if the token was issued for this
+repository (by numeric id) and for `refs/heads/main`. That account can only push images to the
+`cloudmed` Artifact Registry repository and manage Kubernetes objects (`roles/container.developer`);
+it cannot read Secret Manager or change infrastructure. One-time setup, after `gke_deploy.sh`:
+
+```bash
+PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh
+```
+
+The cluster, Cloud SQL, the Ingress and the secrets stay with `deploy/gke_deploy.sh`; the pipeline
+only ships new versions of the application. While the cluster is paused (0 nodes) the `deploy` job
+skips the deployment with a warning; after resuming, re-run the job from the Actions tab.
 
 ## License
 

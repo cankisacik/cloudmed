@@ -1,0 +1,43 @@
+# =============================================================================
+# One-off Kubernetes Job: initialise Cloud SQL (schema, roles, row-level-security
+# policies, knowledge-base seed data, admin account) with `python -m app.db_init`.
+# Same container image as the API. It alone receives the database administrator
+# credentials (Secret cloudmed-dbinit-secrets); the API pods never see them.
+# __IMAGE__ and __DB_HOST__ are filled in by deploy/gke_deploy.sh and by the CD
+# "deploy" job (.github/workflows/ci.yml).
+# =============================================================================
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cloudmed-db-init
+  namespace: cloudmed
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: cloudmed-db-init
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001  # the image's non-root user "cloudmed" (see Dockerfile)
+        runAsGroup: 10001
+      containers:
+        - name: db-init
+          image: __IMAGE__
+          command: ["python", "-m", "app.db_init"]
+          env:
+            - { name: DB_HOST, value: "__DB_HOST__" }  # Cloud SQL private IP inside the VPC
+            - { name: DB_PORT, value: "5432" }
+            - { name: DB_NAME, value: cloudmed }
+            - { name: DB_ADMIN_USER, value: postgres }
+            - { name: ADMIN_USERNAME, value: admin }
+            - { name: PGSSLMODE, value: require }  # Cloud SQL accepts encrypted connections only
+          envFrom:
+            - secretRef:
+                name: cloudmed-dbinit-secrets  # DB_ADMIN_PASSWORD, DB_PASSWORD, DB_READONLY_PASSWORD, ADMIN_PASSWORD
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
