@@ -6,8 +6,8 @@
 #     PROJECT_ID=<project> bash deploy/gke_sync_secrets.sh
 #
 # Use it after creating or rotating a secret, e.g. the OpenRouter key:
-#     printf '%s' "<key>" | gcloud secrets versions add cloudmed-llm-api-key --data-file=-
-#   (or `gcloud secrets create cloudmed-llm-api-key --data-file=-` the first time)
+#     read -rs KEY && printf '%s' "$KEY" | gcloud secrets versions add cloudmed-llm-api-key --data-file=- && unset KEY
+#   (paste the key, press Enter; use `secrets create` instead of `versions add` the first time)
 #
 # deploy/gke_deploy.sh runs this script too (with RESTART=0, it restarts the pods
 # itself). The CI/CD pipeline deliberately cannot read Secret Manager, so a new
@@ -22,7 +22,9 @@ ZONE="${ZONE:-europe-west1-b}"
 RESTART="${RESTART:-1}"
 NS="cloudmed"
 
-secret() { gcloud secrets versions access latest --secret="$1" --project="$PROJECT_ID"; }
+# secret NAME - latest value, without a trailing newline (a pasted key often ends with one,
+# which would break the "Authorization: Bearer <key>" header)
+secret() { printf '%s' "$(gcloud secrets versions access latest --secret="$1" --project="$PROJECT_ID")"; }
 
 gcloud container clusters get-credentials cloudmed-cluster --zone="$ZONE" --project="$PROJECT_ID" >/dev/null 2>&1
 

@@ -434,7 +434,7 @@ infrastructure changes.
 | Task | Command |
 |---|---|
 | Admin password | `gcloud secrets versions access latest --secret=cloudmed-admin-password` |
-| Set or rotate the OpenRouter key | `gcloud secrets versions add cloudmed-llm-api-key --data-file=-` (paste, Ctrl-D), then `PROJECT_ID=<id> bash deploy/gke_sync_secrets.sh` |
+| Set or rotate the OpenRouter key | see [Configuration and secrets](#configuration-and-secrets), then `PROJECT_ID=<id> bash deploy/gke_sync_secrets.sh` |
 | Copy any changed secret into the cluster | `PROJECT_ID=<id> bash deploy/gke_sync_secrets.sh` (restarts the pods) |
 | Pods and autoscaler | `kubectl -n cloudmed get hpa,pods -o wide` |
 | API logs | `kubectl -n cloudmed logs -l app=cloudmed-api --prefix --tail=50` |
@@ -448,6 +448,39 @@ Costs (europe-west1 list prices): about USD 3 per day while running — two `e2-
 (USD 1.77), the load balancer (USD 0.60), `db-f1-micro` (USD 0.25), node IPs and disks (USD 0.38).
 The GKE management fee is covered by Google's free-tier credit for one zonal cluster. Paused, it costs
 about USD 0.70 per day. Qwen3.8 Flash on OpenRouter is billed per token (USD 0.15 per million input tokens, USD 0.47 per million output tokens), well under one cent per answer.
+
+## Configuration and secrets
+
+There are two separate places for settings, and nothing copies one into the other:
+
+| Where | What | Who reads it |
+|---|---|---|
+| `.env` on your machine (template: `.env.example`) | your own local values: database passwords, `JWT_SECRET`, your `LLM_API_KEY` | only the app you run locally. `.env` is git-ignored and excluded from the image and Cloud Build (`.gitignore`, `.dockerignore`, `.gcloudignore`), so it never leaves your machine |
+| Secret Manager in the Google Cloud project | the production values: `cloudmed-db-*-password`, `cloudmed-jwt-secret`, `cloudmed-admin-password`, `cloudmed-llm-api-key` | the cluster, after `deploy/gke_sync_secrets.sh` copies them |
+
+```
+Secret Manager ──deploy/gke_sync_secrets.sh──▶ Kubernetes Secrets ──envFrom──▶ pod environment variables
+```
+
+- The containers have no `.env` file: `app/config.py` reads plain environment variables, which
+  Kubernetes fills from the two Secrets (`cloudmed-api-secrets` for the API pods,
+  `cloudmed-dbinit-secrets` for the db-init job). Non-secret settings (LLM URL and model) are
+  defaults in `app/config.py` and ship with the image.
+- **CI/CD never handles secrets.** The image contains none, and the deployer account cannot read
+  Secret Manager, so a merge never changes a secret, and a new secret value does not need a merge.
+- **Run `deploy/gke_sync_secrets.sh` only when a secret is created or changed**, not after every
+  merge: the Kubernetes Secrets stay in the cluster, and new pods pick them up by themselves. Anyone
+  with the Secret Manager Secret Accessor role can run it, from their machine or Cloud Shell; the
+  cluster must be running.
+
+```bash
+# set or rotate the OpenRouter key (paste it, press Enter; nothing is echoed), then copy it into the cluster
+read -rs KEY && printf '%s' "$KEY" | gcloud secrets versions add cloudmed-llm-api-key --data-file=- --project=cloudmed-gke-523 && unset KEY
+PROJECT_ID=cloudmed-gke-523 bash deploy/gke_sync_secrets.sh
+
+# use the team's key locally without printing it (only for real LLM calls; tests fake the LLM)
+echo "LLM_API_KEY=$(gcloud secrets versions access latest --secret=cloudmed-llm-api-key --project=cloudmed-gke-523)" >> .env
+```
 
 ## CI/CD
 
@@ -504,7 +537,7 @@ PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh
 | Application code, prompts, guardrails, LLM URL/model (`app/config.py`), web interface | merge to `main` → new image → rolling update |
 | Database schema, roles, policies, seed data (`db/schema.sql`, `data/`) | merge to `main` → `cloudmed-db-init` job (idempotent: `CREATE … IF NOT EXISTS`, `CREATE OR REPLACE`) |
 | `deploy/gke/20-deployment.yaml`, `21-service.yaml`, `30-hpa.yaml` | merge to `main` → `kubectl apply` |
-| Secrets (passwords, JWT key, OpenRouter key) | not by CI/CD: Secret Manager, then `deploy/gke_sync_secrets.sh` |
+| Secrets (passwords, JWT key, OpenRouter key) | not by CI/CD: Secret Manager, then `deploy/gke_sync_secrets.sh` (see [Configuration and secrets](#configuration-and-secrets)) |
 | Ingress, certificate, namespace, cluster, Cloud SQL, IP, IAM | not by CI/CD: `deploy/gke_deploy.sh` |
 | Workload Identity Federation, deployer account | not by CI/CD: `deploy/gke_cicd_setup.sh` |
 

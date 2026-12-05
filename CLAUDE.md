@@ -96,6 +96,24 @@ Run the app locally: `cp .env.example .env` (fill passwords, `JWT_SECRET`, `LLM_
   them together.
 - Web UI: no inline `<script>`/`style=`; the page CSP in `app/main.py` would block it.
 
+## Secrets and `.env`
+
+- `.env` is **local only** (git-ignored, excluded from the image and Cloud Build). It is never sent
+  to the cluster, and no script reads it for deployment. Each developer has their own.
+- Production secrets live in **Secret Manager** (`cloudmed-db-*-password`, `cloudmed-jwt-secret`,
+  `cloudmed-admin-password`, `cloudmed-llm-api-key`). `deploy/gke_sync_secrets.sh` copies them into the
+  Kubernetes Secrets `cloudmed-api-secrets` / `cloudmed-dbinit-secrets`, and the pods get them as
+  environment variables (`envFrom`). The containers have no `.env`.
+- CI/CD never handles secrets: the image has none and the deployer cannot read Secret Manager. So
+  `gke_sync_secrets.sh` is needed **only when a secret is created or changed**, not after merges.
+- If a user asks "how do I send my `.env` / the key to the server?", the answer is: put the value
+  in Secret Manager (`read -rs V && printf '%s' "$V" | gcloud secrets versions add <name> --data-file=- && unset V`,
+  so the value is neither echoed nor in shell history), then run the sync script.
+  Never put a secret in the repository, a manifest, the Dockerfile, a workflow or a commit message.
+- To use the team's LLM key locally, append it to `.env` without echoing it:
+  `echo "LLM_API_KEY=$(gcloud secrets versions access latest --secret=cloudmed-llm-api-key --project=cloudmed-gke-523)" >> .env`.
+  Tests do not need it (the LLM is faked).
+
 ## Git, CI and CD
 
 **Team rule: nobody works on `main` directly. Every change goes through a branch and a pull request.**
