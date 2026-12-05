@@ -511,8 +511,21 @@ PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh
 While the cluster is paused (0 nodes) the `deploy` job skips the deployment with a warning; after
 resuming, re-run the job from the Actions tab.
 
-**Development workflow.** Work on a branch and open a pull request to `main`; the five checks run on
-the pull request, and merging deploys. Run the same checks locally before pushing:
+**Development workflow: always a branch and a pull request, never a direct push to `main`.**
+
+```bash
+git fetch origin && git switch -c my-change origin/main   # branch from the latest main
+# ... commit ...
+git push -u origin my-change && gh pr create --base main   # open a pull request
+```
+
+The five checks run on the pull request before anything reaches `main`, a teammate reviews it, and
+merging deploys. A direct push to `main` skips both: the code lands in `main` even if a check then
+fails, nobody reviews it, and because every green push to `main` deploys, it goes straight to
+production. Pull requests also keep the record of who changed what and why. AI agents working on
+this repository follow the same rule (see [`CLAUDE.md`](CLAUDE.md)) and warn you if you start on `main`.
+
+Run the same checks locally before pushing:
 
 ```bash
 pip install ruff==0.17.6 pip-audit==2.10.1

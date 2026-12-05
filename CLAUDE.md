@@ -98,8 +98,25 @@ Run the app locally: `cp .env.example .env` (fill passwords, `JWT_SECRET`, `LLM_
 
 ## Git, CI and CD
 
-- **Never push directly to `main` unless the user explicitly asks: every push to `main` deploys to
-  production** (after the checks pass). Work on a branch, open a pull request, let the humans merge.
+**Team rule: nobody works on `main` directly. Every change goes through a branch and a pull request.**
+
+1. Start from an up-to-date `main`: `git fetch origin && git switch -c <short-topic-branch> origin/main`.
+2. Commit there, push the branch, open a pull request to `main` (`gh pr create --base main`).
+3. Wait for the five checks to pass on the pull request; a team member reviews and merges.
+
+Why pull requests matter here:
+- The checks run on the pull request *before* the code reaches `main`. A direct push lands in `main`
+  even when a check then fails, and teammates never see or review the change.
+- **Every push to `main` deploys to production** once the checks pass, so a direct push is a release
+  that nobody approved.
+- Pull requests are the team's record of who changed what and why, which also matters for grading.
+
+**Agents: enforce this proactively.** Before the first commit, check the branch (`git branch --show-current`).
+If it is `main`, tell the user about this rule and create a branch before committing. Never commit
+to or push `main` yourself; if the user insists on a direct push, remind them once that it skips
+review and deploys immediately, and do it only after they confirm. When the work is done, open the
+pull request yourself and leave the merge to the humans.
+
 - CI runs on every push and PR: `lint` (ruff), `test` (pytest + PostgreSQL 16 service),
   `dependencies` (pip-audit), `manifests` (kubeconform on the *rendered* manifests, GKE CRD schemas),
   `image` (docker build + Trivy: fails on fixable HIGH/CRITICAL CVEs; the Dockerfile's
