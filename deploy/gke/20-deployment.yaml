@@ -46,8 +46,8 @@ spec:
             - { name: DB_NAME, value: cloudmed }
             - { name: DB_USER, value: cloudmed_app }  # least-privilege role (db/schema.sql)
             - { name: PGSSLMODE, value: require }  # TLS between pod and Cloud SQL
-            - { name: LLM_API_URL, value: "__LLM_API_URL__" }
-            - { name: LLM_MODEL, value: "__LLM_MODEL__" }
+            # LLM_API_URL and LLM_MODEL are not set here: the defaults in app/config.py ship
+            # with the image, so a model change is a code change that CI/CD deploys.
           envFrom:
             - secretRef:
                 name: cloudmed-api-secrets  # DB_PASSWORD, JWT_SECRET, LLM_API_KEY
