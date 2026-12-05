@@ -8,8 +8,9 @@
 # (`gcloud components install gke-gcloud-auth-plugin`). Google Cloud Shell has all three.
 #
 # Optional variables: REGION (europe-west1), ZONE (europe-west1-b), SQL_TIER
-# (db-f1-micro), NODE_COUNT (2), MACHINE_TYPE (e2-medium), LLM_API_URL,
-# LLM_MODEL, LLM_API_KEY (OpenRouter API key; asked once if missing and interactive).
+# (db-f1-micro), NODE_COUNT (2), MACHINE_TYPE (e2-medium), LLM_API_KEY (OpenRouter
+# API key; asked once if missing and interactive). The LLM URL and model are not
+# deployment settings: they ship inside the image (app/config.py).
 #
 # Architecture (see README, "Deployment on GKE"):
 #
@@ -30,8 +31,6 @@ ZONE="${ZONE:-europe-west1-b}"
 SQL_TIER="${SQL_TIER:-db-f1-micro}"
 NODE_COUNT="${NODE_COUNT:-2}"
 MACHINE_TYPE="${MACHINE_TYPE:-e2-medium}"
-LLM_API_URL="${LLM_API_URL:-https://openrouter.ai/api/v1/chat/completions}"
-LLM_MODEL="${LLM_MODEL:-qwen/qwen3.8-flash}"
 
 CLUSTER="cloudmed-cluster"
 SQL_INSTANCE="cloudmed-db"
@@ -62,8 +61,7 @@ secret() { gcloud secrets versions access latest --secret="$1"; }
 
 # render FILE - fill the placeholders of a manifest
 render() {
-  sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__DB_HOST__|${DB_HOST}|g" -e "s|__DOMAIN__|${DOMAIN}|g" \
-      -e "s|__LLM_API_URL__|${LLM_API_URL}|g" -e "s|__LLM_MODEL__|${LLM_MODEL}|g" "$1"
+  sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__DB_HOST__|${DB_HOST}|g" -e "s|__DOMAIN__|${DOMAIN}|g" "$1"
 }
 
 gcloud config set project "$PROJECT_ID" >/dev/null
@@ -90,7 +88,7 @@ if [ -n "${LLM_API_KEY:-}" ]; then
 elif ! gcloud secrets describe cloudmed-llm-api-key >/dev/null 2>&1; then
   echo "    WARNING: no LLM API key yet - questions will answer 503 until you run:"
   echo "      gcloud secrets create cloudmed-llm-api-key --data-file=-   (paste the key, then Ctrl-D)"
-  echo "    and re-run this script."
+  echo "    and then run deploy/gke_sync_secrets.sh (or re-run this script)."
 fi
 
 step "3/10 Private networking: VPC peering so Cloud SQL gets a private IP in the default VPC"
@@ -183,19 +181,8 @@ gcloud container clusters get-credentials "$CLUSTER" --zone="$ZONE"
 
 step "9/10 Kubernetes objects: secrets, database job, API, load balancer, autoscaler"
 kubectl apply -f "$GKE_DIR/00-namespace.yaml"
-# Secret values go from Secret Manager straight into Kubernetes Secrets (never on the command line).
-# The API pods get only what they need; the admin credentials go to the db-init job alone.
-kubectl -n "$NS" create secret generic cloudmed-api-secrets \
-  --from-file=DB_PASSWORD=<(secret cloudmed-db-app-password) \
-  --from-file=JWT_SECRET=<(secret cloudmed-jwt-secret) \
-  --from-file=LLM_API_KEY=<(secret cloudmed-llm-api-key 2>/dev/null || true) \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$NS" create secret generic cloudmed-dbinit-secrets \
-  --from-file=DB_ADMIN_PASSWORD=<(secret cloudmed-db-root-password) \
-  --from-file=DB_PASSWORD=<(secret cloudmed-db-app-password) \
-  --from-file=DB_READONLY_PASSWORD=<(secret cloudmed-db-readonly-password) \
-  --from-file=ADMIN_PASSWORD=<(secret cloudmed-admin-password) \
-  --dry-run=client -o yaml | kubectl apply -f -
+# Secret Manager -> the two Kubernetes Secrets (API pods / db-init job); the pods restart below.
+PROJECT_ID="$PROJECT_ID" ZONE="$ZONE" RESTART=0 bash "$(dirname "$GKE_DIR")/gke_sync_secrets.sh"
 
 kubectl -n "$NS" delete job cloudmed-db-init --ignore-not-found
 render "$GKE_DIR/10-db-init-job.yaml" | kubectl apply -f -

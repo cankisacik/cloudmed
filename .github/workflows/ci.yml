@@ -109,8 +109,7 @@ jobs:
           for f in deploy/gke/*.yaml; do
             sed -e 's|__IMAGE__|europe-west1-docker.pkg.dev/example/cloudmed/cloudmed-api:ci|g' \
                 -e 's|__DB_HOST__|10.0.0.3|g' -e 's|__DOMAIN__|cloudmed.example.com|g' \
-                -e 's|__LLM_API_URL__|https://llm.example.com/v1/chat/completions|g' \
-                -e 's|__LLM_MODEL__|example-model|g' "$f" > "rendered/$(basename "$f")"
+                "$f" > "rendered/$(basename "$f")"
           done
           ! grep -n '__[A-Z_]*__' rendered/*.yaml  # every placeholder must be filled
           ./kubeconform -strict -summary -output text \
@@ -188,8 +187,9 @@ jobs:
           docker build -t "$image" .
           docker push "$image"
 
-      # Values that belong to the infrastructure (Cloud SQL private IP, LLM endpoint) are
-      # read from the live Deployment that deploy/gke_deploy.sh created, so they live in one place.
+      # The Cloud SQL private IP belongs to the infrastructure: it is read from the live
+      # Deployment that deploy/gke_deploy.sh created, so it lives in one place. (Secrets are
+      # never touched here; deploy/gke_sync_secrets.sh copies them into the cluster.)
       - name: Read the infrastructure settings from the cluster
         if: steps.cluster.outputs.paused != 'true'
         run: |
@@ -197,7 +197,7 @@ jobs:
             kubectl -n "$NS" get deployment cloudmed-api \
               -o jsonpath="{.spec.template.spec.containers[0].env[?(@.name=='$1')].value}"
           }
-          for name in DB_HOST LLM_API_URL LLM_MODEL; do
+          for name in DB_HOST; do
             value="$(getenv "$name")"
             [ -n "$value" ] || { echo "::error::$name not found on deployment/cloudmed-api - run deploy/gke_deploy.sh first"; exit 1; }
             echo "${name}=${value}" >> "$GITHUB_ENV"
@@ -207,8 +207,7 @@ jobs:
         if: steps.cluster.outputs.paused != 'true'
         run: |
           render() {
-            sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__DB_HOST__|${DB_HOST}|g" -e "s|__DOMAIN__|${DOMAIN}|g" \
-                -e "s|__LLM_API_URL__|${LLM_API_URL}|g" -e "s|__LLM_MODEL__|${LLM_MODEL}|g" "$1"
+            sed -e "s|__IMAGE__|${IMAGE}|g" -e "s|__DB_HOST__|${DB_HOST}|g" -e "s|__DOMAIN__|${DOMAIN}|g" "$1"
           }
           declare -f render > "$RUNNER_TEMP/render.sh"
           kubectl -n "$NS" delete job cloudmed-db-init --ignore-not-found
