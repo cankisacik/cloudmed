@@ -466,8 +466,9 @@ Secret Manager ──deploy/gke_sync_secrets.sh──▶ Kubernetes Secrets ─�
   Kubernetes fills from the two Secrets (`cloudmed-api-secrets` for the API pods,
   `cloudmed-dbinit-secrets` for the db-init job). Non-secret settings (LLM URL and model) are
   defaults in `app/config.py` and ship with the image.
-- **CI/CD never handles secrets.** The image contains none, and the deployer account cannot read
-  Secret Manager, so a merge never changes a secret, and a new secret value does not need a merge.
+- **CI/CD never handles secrets.** The image contains none, and the deployer account can read
+  neither Secret Manager nor the Kubernetes Secrets in the cluster, so a merge never changes a secret,
+  and a new secret value does not need a merge.
 - **Run `deploy/gke_sync_secrets.sh` only when a secret is created or changed**, not after every
   merge: the Kubernetes Secrets stay in the cluster, and new pods pick them up by themselves. Anyone
   with the Secret Manager Secret Accessor role can run it, from their machine or Cloud Shell; the
@@ -523,8 +524,11 @@ old pod only after the new one passes its readiness probe, so the load balancer 
 asks GitHub for a signed OIDC token, and Google's Security Token Service exchanges it for a short-lived
 token of the `cloudmed-github-deployer` service account — only if the token was issued for this
 repository (by numeric id) and for `refs/heads/main`. That account can only push images to the
-`cloudmed` Artifact Registry repository and manage Kubernetes objects (`roles/container.developer`);
-it cannot read Secret Manager or change infrastructure. One-time setup, after `gke_deploy.sh`:
+`cloudmed` Artifact Registry repository and manage Kubernetes objects through the custom role
+`cloudmedDeployer`: Kubernetes Engine Developer (`roles/container.developer`) without the
+`container.secrets.*` permissions. It can read neither Secret Manager nor the Kubernetes Secrets
+(the Deployment only references them by name), and it cannot change IAM or infrastructure.
+One-time setup, after `gke_deploy.sh`:
 
 ```bash
 PROJECT_ID=<your-project-id> bash deploy/gke_cicd_setup.sh

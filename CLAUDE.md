@@ -104,7 +104,9 @@ Run the app locally: `cp .env.example .env` (fill passwords, `JWT_SECRET`, `LLM_
   `cloudmed-admin-password`, `cloudmed-llm-api-key`). `deploy/gke_sync_secrets.sh` copies them into the
   Kubernetes Secrets `cloudmed-api-secrets` / `cloudmed-dbinit-secrets`, and the pods get them as
   environment variables (`envFrom`). The containers have no `.env`.
-- CI/CD never handles secrets: the image has none and the deployer cannot read Secret Manager. So
+- CI/CD never handles secrets: the image has none, and the deployer's custom role `cloudmedDeployer`
+  (container.developer minus `container.secrets.*`) can read neither Secret Manager nor Kubernetes
+  Secrets. Keep it that way: never grant the deployer secret access to "fix" a pipeline. So
   `gke_sync_secrets.sh` is needed **only when a secret is created or changed**, not after merges.
 - If a user asks "how do I send my `.env` / the key to the server?", the answer is: put the value
   in Secret Manager (`read -rs V && printf '%s' "$V" | gcloud secrets versions add <name> --data-file=- && unset V`,
