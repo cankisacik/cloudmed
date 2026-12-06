@@ -1,64 +1,412 @@
 <!doctype html>
-<!-- CloudMed web interface: a single page that uses the REST API (see app.js). -->
+<!--
+  CloudMed web interface: the landing page, sign-in / sign-up and the chat app in one document.
+  app.js switches between the views from the URL hash (#/, #/login, #/register, #/chat, #/chat/<id>)
+  and talks only to the REST API under /api/v1.
+  No inline scripts or styles anywhere: the page is served with a strict Content-Security-Policy
+  (see app/main.py). Icons are an inline SVG sprite, used with <use href="#…">.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CloudMed</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e6f2ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#07111f" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="CloudMed answers health questions with evidence from a curated medical knowledge base, in English or Turkish.">
+  <title>CloudMed — evidence-grounded medical answers</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <header>
-    <h1>CloudMed</h1>
-    <span id="who"></span>
-    <a href="/docs">API docs</a>
-    <button id="logout" hidden>Log out</button>
-  </header>
+  <!-- Icon sprite (SF Symbols-like strokes) and the CloudMed app icon. -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="g-logo" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6ee7d8"/>
+        <stop offset=".45" stop-color="#1e9bff"/>
+        <stop offset="1" stop-color="#0a5fd6"/>
+      </linearGradient>
+      <linearGradient id="g-gloss" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="g-rim" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".85"/>
+        <stop offset="1" stop-color="#fff" stop-opacity=".1"/>
+      </linearGradient>
+      <linearGradient id="g-swoosh" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#7fd4ff" stop-opacity="0"/>
+        <stop offset=".5" stop-color="#9ff0e2" stop-opacity=".55"/>
+        <stop offset="1" stop-color="#8fb8ff" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#g-logo)"/>
+      <rect x="2.5" y="2.5" width="59" height="59" rx="16.5" fill="none" stroke="url(#g-rim)"/>
+      <path d="M7 24C8 12 16 6 27 6h10c11 0 19 6 20 18-6-4-15-6-25-6S13 20 7 24z" fill="url(#g-gloss)"/>
+      <rect x="26.5" y="17.5" width="11" height="31" rx="3.2" fill="#0a4fb3" opacity=".3"/>
+      <rect x="16.5" y="27.5" width="31" height="11" rx="3.2" fill="#0a4fb3" opacity=".3"/>
+      <rect x="26.5" y="16" width="11" height="31" rx="3.2" fill="#fff"/>
+      <rect x="16.5" y="26" width="31" height="11" rx="3.2" fill="#fff"/>
+    </symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 24 24"><path d="M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13"/><path d="M17.4 3.6a2 2 0 0 1 2.9 2.9L12.6 14.2l-3.8.9.9-3.8z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></symbol>
+    <symbol id="i-pill" viewBox="0 0 24 24"><path d="M10.6 20.4a5 5 0 0 1-7-7l6.8-6.8a5 5 0 0 1 7 7z"/><path d="m7 10 7 7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.9 11.2A2 2 0 0 0 9.4 20h5.2a2 2 0 0 0 2-1.8L17.5 7M9.5 7V5.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.8 4.6a2.2 2.2 0 0 1 3.1 3.1L8.4 18.2 4.5 19.5l1.3-3.9z"/><path d="m13.8 6.6 3.6 3.6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 5 6v5.6c0 4.3 2.9 8 7 9.2 4.1-1.2 7-4.9 7-9.2V6z"/><path d="m9 12 2.2 2.2 3.9-4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 18.5V5.5A1.5 1.5 0 0 1 6.5 4H19v13H6.5A1.5 1.5 0 0 0 5 18.5zm0 0A1.5 1.5 0 0 0 6.5 20H19"/><path d="M9 8.5h6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.3 10.5V8a3.7 3.7 0 0 1 7.4 0v2.5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5s1.2-6 3.6-8.5z"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m11 3.5 1.6 4.4L17 9.5l-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6z"/><path d="m18 14.5.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.3 4.8 3.2 17.3A2 2 0 0 0 4.9 20.3h14.2a2 2 0 0 0 1.7-3L13.7 4.8a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17.1v.2"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z"/><path d="M7.5 12h2.2l1.3-2 2 4 1.3-2h2.2"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5A2.5 2.5 0 0 1 20 7v10a2.5 2.5 0 0 1-2.5 2.5H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.6a7.6 7.6 0 0 1-11.2 6.7L4 19.6l1.4-4.4A7.6 7.6 0 1 1 20 11.6z"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15M4.5 19.5V15H9"/></symbol>
+    <symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M6 3.5v5a4.5 4.5 0 0 0 9 0v-5M6 3.5h1.5M15 3.5h-1.5M10.5 13v2a4.5 4.5 0 0 0 9 0v-1.5"/><circle cx="19.5" cy="12" r="1.8"/></symbol>
+    <symbol id="i-lungs" viewBox="0 0 24 24"><path d="M12 4v8M12 9.5c-1.5 1-2.5 1.2-3.5 1.2M12 9.5c1.5 1 2.5 1.2 3.5 1.2"/><path d="M8.5 7.5C5.5 8.5 4 12.5 4 16.2 4 18.4 5.4 19.6 7 19c1.6-.6 2.5-2 2.5-4.2V8.4a1 1 0 0 0-1-.9zM15.5 7.5c3 1 4.5 5 4.5 8.7 0 2.2-1.4 3.4-3 2.8-1.6-.6-2.5-2-2.5-4.2V8.4a1 1 0 0 1 1-.9z"/></symbol>
+  </svg>
 
-  <section id="auth">
-    <form id="auth-form">
-      <h2>Sign in</h2>
-      <label>Username <input name="username" required minlength="3" maxlength="32" autocomplete="username"></label>
-      <label>Password <input name="password" type="password" required minlength="8" autocomplete="current-password"></label>
-      <div class="row">
-        <button value="login">Log in</button>
-        <button value="register" class="secondary">Register</button>
+  <!-- Frutiger Aero sky: soft aurora light, glossy bubbles and a light swoosh. Decorative only. -->
+  <div class="sky" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="aero-bubble ab1"></span>
+    <span class="aero-bubble ab2"></span>
+    <span class="aero-bubble ab3"></span>
+    <span class="aero-bubble ab4"></span>
+    <span class="aero-bubble ab5"></span>
+    <span class="aero-bubble ab6"></span>
+    <svg class="swoosh" viewBox="0 0 1440 320" preserveAspectRatio="none">
+      <path d="M0 250C240 170 480 150 720 190s480 90 720 10v120H0z" fill="url(#g-swoosh)"/>
+      <path d="M0 290c260-70 520-80 760-40s460 70 680 0" fill="none" stroke="url(#g-swoosh)" stroke-width="2"/>
+    </svg>
+  </div>
+
+  <!-- ======================================================================= Landing -->
+  <div id="view-landing" class="view landing" hidden>
+    <header id="nav" class="nav glass">
+      <a class="brand" href="#/" aria-label="CloudMed home">
+        <svg class="logo"><use href="#logo"/></svg><span>CloudMed</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <button class="nav-link" type="button" data-scroll="features">Features</button>
+        <button class="nav-link" type="button" data-scroll="how">How it works</button>
+        <button class="nav-link" type="button" data-scroll="safety">Safety</button>
+        <a class="nav-link" href="/docs" target="_blank" rel="noopener">API</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm only-guest" href="#/login">Sign in</a>
+        <a class="btn btn-gel btn-sm only-guest" href="#/register">Get started</a>
+        <a class="btn btn-gel btn-sm only-member" href="#/chat">Open CloudMed</a>
       </div>
-      <p id="auth-error" class="error" role="alert"></p>
-    </form>
-  </section>
+    </header>
 
-  <main id="app" hidden>
-    <aside>
-      <button id="new">+ New consultation</button>
-      <ul id="list"></ul>
-      <h3>Drug lookup (openFDA)</h3>
-      <form id="drug-form" class="row">
-        <input name="drug" aria-label="Drug name" placeholder="e.g. ibuprofen" required pattern="[A-Za-z0-9][A-Za-z0-9 \-]{1,59}">
-        <button>Search</button>
-      </form>
-      <div id="drug-result"></div>
-    </aside>
+    <main>
+      <section class="hero">
+        <p class="eyebrow glass"><svg class="icon"><use href="#i-sparkles"/></svg>Evidence-grounded medical answers</p>
+        <h1 class="display">Health questions, <span class="accent">answered with evidence.</span></h1>
+        <p class="lede">CloudMed searches a curated medical knowledge base, cites every source it uses and answers in English or Turkish. Privately.</p>
 
-    <section id="chat">
-      <div class="row">
-        <h2 id="title">New consultation</h2>
-        <button id="delete" class="secondary" hidden>Delete</button>
-      </div>
-      <div id="messages" aria-live="polite"></div>
-      <form id="ask-form">
-        <textarea name="question" required minlength="3" maxlength="2000" placeholder="Ask a medical question…"></textarea>
-        <div class="row">
-          <select name="language" aria-label="Answer language">
-            <option value="en">English</option>
-            <option value="tr">Türkçe</option>
-          </select>
-          <button id="ask">Ask</button>
+        <form id="hero-form" class="composer composer-hero glass" aria-label="Ask CloudMed">
+          <textarea id="hero-question" rows="1" maxlength="2000" placeholder="Ask anything about your health…" aria-label="Your question"></textarea>
+          <button class="send" type="submit" aria-label="Ask CloudMed"><svg class="icon"><use href="#i-arrow-up"/></svg></button>
+        </form>
+        <div class="chips" aria-label="Example questions">
+          <button class="chip" type="button" data-hero-prompt="What are the symptoms of pleural effusion?">Symptoms of pleural effusion</button>
+          <button class="chip" type="button" data-hero-prompt="How is pneumonia treated?">How is pneumonia treated?</button>
+          <button class="chip" type="button" data-hero-prompt="What does cardiomegaly mean?">What is cardiomegaly?</button>
+          <button class="chip" type="button" data-hero-prompt="Zatürre nasıl tedavi edilir?">Zatürre nasıl tedavi edilir?</button>
         </div>
+        <p class="trust"><span>Free</span><span>No e-mail needed</span><span>English &amp; Türkçe</span><span>Private by design</span></p>
+
+        <figure class="showcase" aria-label="Preview of a CloudMed consultation">
+          <div class="window glass">
+            <div class="window-bar">
+              <span class="light red"></span><span class="light amber"></span><span class="light green"></span>
+              <span class="window-title">CloudMed</span>
+            </div>
+            <div class="window-body">
+              <div class="mock-side" aria-hidden="true">
+                <span class="mock-new"><svg class="icon"><use href="#i-compose"/></svg>New consultation</span>
+                <span class="mock-label">Today</span>
+                <span class="mock-item active">Fluid around the lungs</span>
+                <span class="mock-item">Ibuprofen and asthma</span>
+                <span class="mock-label">Yesterday</span>
+                <span class="mock-item">Zatürre tedavisi</span>
+                <span class="mock-item">Reading a chest X-ray report</span>
+              </div>
+              <div class="mock-chat">
+                <div class="msg msg-user"><div class="bubble">What are the symptoms of pleural effusion?</div></div>
+                <article class="msg msg-ai">
+                  <svg class="avatar"><use href="#logo"/></svg>
+                  <div class="card">
+                    <div class="md">
+                      <p>Pleural effusion is a build-up of fluid around the lungs <span class="cite">KB#67</span>. When it causes symptoms, the most common are:</p>
+                      <ul>
+                        <li><strong>Shortness of breath</strong>, especially when lying down</li>
+                        <li><strong>Chest pain</strong> that worsens with deep breaths</li>
+                        <li><strong>Dry cough</strong> <span class="cite">KB#68</span></li>
+                      </ul>
+                      <p>Please consult a healthcare professional for an evaluation.</p>
+                    </div>
+                    <div class="msg-meta"><span class="sources"><svg class="icon"><use href="#i-book"/></svg>Grounded in 4 knowledge-base entries</span></div>
+                  </div>
+                </article>
+                <div class="mock-composer">Ask a follow-up…<span class="send"><svg class="icon"><use href="#i-arrow-up"/></svg></span></div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section id="features" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Built to be trusted.</h2>
+          <p class="section-lede">Every part of CloudMed is designed around careful, transparent answers.</p>
+        </div>
+        <div class="tiles">
+          <article class="tile glass">
+            <span class="app-icon blue"><svg class="icon"><use href="#i-book"/></svg></span>
+            <h3>Grounded in evidence</h3>
+            <p>Each answer starts from a curated medical knowledge base and cites the entries it used.</p>
+          </article>
+          <article class="tile glass">
+            <span class="app-icon green"><svg class="icon"><use href="#i-pill"/></svg></span>
+            <h3>Official drug facts</h3>
+            <p>Uses, warnings and directions straight from the U.S. FDA drug label database.</p>
+          </article>
+          <article class="tile glass">
+            <span class="app-icon indigo"><svg class="icon"><use href="#i-lock"/></svg></span>
+            <h3>Private by design</h3>
+            <p>Your consultations are visible only to you. Not even administrators can read them.</p>
+          </article>
+          <article class="tile glass">
+            <span class="app-icon teal"><svg class="icon"><use href="#i-globe"/></svg></span>
+            <h3>English &amp; Türkçe</h3>
+            <p>Ask in the language you think in, and get the answer in the same language.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="how" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Three steps to a clear answer.</h2>
+        </div>
+        <ol class="steps">
+          <li class="step glass">
+            <span class="step-num">1</span>
+            <h3>Ask in your own words</h3>
+            <p>Describe your question the way you would to a friend. Follow-up questions keep the context.</p>
+          </li>
+          <li class="step glass">
+            <span class="step-num">2</span>
+            <h3>CloudMed checks the evidence</h3>
+            <p>It screens the question for safety and searches the knowledge base for the most relevant entries.</p>
+          </li>
+          <li class="step glass">
+            <span class="step-num">3</span>
+            <h3>Read a cited answer</h3>
+            <p>Tap a citation to see the source. Rename, revisit or delete your consultations at any time.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="safety" class="section">
+        <div class="safety glass">
+          <span class="app-icon red"><svg class="icon"><use href="#i-heart"/></svg></span>
+          <div>
+            <h2>Information, not a diagnosis.</h2>
+            <p>CloudMed explains medical topics in plain language and always encourages you to see a clinician. It does not diagnose, prescribe or replace professional care.</p>
+            <p class="emergency-line"><svg class="icon"><use href="#i-warning"/></svg><span><strong>In an emergency, call 112 now.</strong> Chest pain, trouble breathing, signs of a stroke or heavy bleeding need urgent help.</span></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta">
+        <h2 class="section-title">Your first consultation is a question away.</h2>
+        <div class="cta-actions">
+          <a class="btn btn-gel btn-lg only-guest" href="#/register">Create a free account</a>
+          <a class="btn btn-gel btn-lg only-member" href="#/chat">Open CloudMed</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 2026 CloudMed · DSAI 523 Cloud Computing project</span>
+      <span class="footer-links"><a href="/docs" target="_blank" rel="noopener">API documentation</a><a href="https://github.com/cankisacik/cloudmed" target="_blank" rel="noopener">Source code</a></span>
+      <span class="footer-note">Educational project, not a substitute for professional medical advice.</span>
+    </footer>
+  </div>
+
+  <!-- ======================================================================= Sign in / sign up -->
+  <div id="view-auth" class="view" hidden>
+    <main class="auth">
+      <a class="brand auth-brand" href="#/"><svg class="logo"><use href="#logo"/></svg><span>CloudMed</span></a>
+      <form id="auth-form" class="auth-card glass" novalidate>
+        <div class="segmented" role="radiogroup" aria-label="Account">
+          <input type="radio" name="mode" id="mode-login" value="login"><label for="mode-login">Sign in</label>
+          <input type="radio" name="mode" id="mode-register" value="register"><label for="mode-register">Create account</label>
+          <span class="thumb" aria-hidden="true"></span>
+        </div>
+        <h1 id="auth-title" class="auth-title">Welcome back</h1>
+        <p id="auth-sub" class="auth-sub">Sign in to continue your consultations.</p>
+        <p id="pending-note" class="pending-note" hidden><svg class="icon"><use href="#i-chat"/></svg><span id="pending-text"></span></p>
+
+        <div class="field-group">
+          <label class="field" id="username-field">
+            <input id="auth-username" name="username" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="username-hint">
+            <span class="field-label">Username</span>
+          </label>
+          <p id="username-hint" class="hint">3–32 letters, numbers, dots, dashes or underscores.</p>
+        </div>
+        <div class="field-group">
+          <label class="field has-action" id="password-field">
+            <input id="auth-password" name="password" type="password" placeholder=" " autocomplete="current-password" maxlength="128" aria-describedby="password-hint">
+            <span class="field-label">Password</span>
+            <button id="toggle-password" class="field-action" type="button" aria-controls="auth-password" aria-pressed="false">Show</button>
+          </label>
+          <p id="password-hint" class="hint"><svg class="icon"><use href="#i-check"/></svg>At least 8 characters</p>
+        </div>
+
+        <p id="auth-error" class="form-error" role="alert"></p>
+        <button id="auth-submit" class="btn btn-gel btn-lg btn-block" type="submit">
+          <span id="auth-submit-label" class="label">Sign in</span><span class="spinner" aria-hidden="true"></span>
+        </button>
+        <p class="auth-switch"><span id="auth-switch-text">New to CloudMed?</span> <a id="auth-switch-link" href="#/register">Create an account</a></p>
       </form>
-      <p class="note">Educational project, not a substitute for professional medical advice.</p>
-    </section>
-  </main>
+      <p class="fineprint">Educational project, not a substitute for professional medical advice.</p>
+    </main>
+  </div>
+
+  <!-- ======================================================================= Chat app -->
+  <div id="view-app" class="view app" hidden>
+    <aside id="sidebar" class="sidebar glass" aria-label="Consultations">
+      <div class="side-top">
+        <a class="brand" href="#/"><svg class="logo"><use href="#logo"/></svg><span>CloudMed</span></a>
+        <button id="sidebar-close" class="icon-btn" type="button" aria-label="Hide sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+      </div>
+      <a id="new-chat" class="btn btn-gel btn-block new-chat" href="#/chat"><svg class="icon"><use href="#i-compose"/></svg>New consultation</a>
+      <label class="search">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="search" type="search" placeholder="Search consultations" aria-label="Search consultations" autocomplete="off">
+      </label>
+      <nav id="conversations" class="history" aria-label="Your consultations"></nav>
+      <button id="open-drugs" class="side-tool" type="button"><span class="app-icon mini green"><svg class="icon"><use href="#i-pill"/></svg></span>Drug facts</button>
+      <div class="account">
+        <button id="account-btn" class="account-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+          <span id="avatar" class="avatar-initial">?</span>
+          <span class="account-text"><span id="account-name" class="account-name"></span><span id="account-role" class="account-role"></span></span>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </button>
+        <div id="account-menu" class="menu glass" role="menu" hidden>
+          <a role="menuitem" href="/docs" target="_blank" rel="noopener"><svg class="icon"><use href="#i-code"/></svg>API documentation</a>
+          <a role="menuitem" href="#/"><svg class="icon"><use href="#i-heart"/></svg>About CloudMed</a>
+          <button role="menuitem" id="sign-out" type="button"><svg class="icon"><use href="#i-logout"/></svg>Sign out</button>
+        </div>
+      </div>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <main class="chat">
+      <header class="chat-bar glass">
+        <button id="sidebar-open" class="icon-btn" type="button" aria-label="Show sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+        <h1 id="chat-title" class="chat-title">New consultation</h1>
+        <span id="chat-lang" class="pill" hidden></span>
+        <button id="bar-drugs" class="icon-btn" type="button" aria-label="Drug facts" title="Drug facts"><svg class="icon"><use href="#i-pill"/></svg></button>
+      </header>
+
+      <div id="thread" class="thread">
+        <section id="empty" class="empty">
+          <svg class="logo logo-xl"><use href="#logo"/></svg>
+          <h2 id="greeting" class="greeting">Good evening.</h2>
+          <p class="empty-sub">What would you like to understand today?</p>
+          <div class="suggestions">
+            <button class="suggestion glass" type="button" data-prompt="What are the symptoms of pleural effusion?">
+              <span class="app-icon mini blue"><svg class="icon"><use href="#i-lungs"/></svg></span>
+              <span class="suggestion-text"><strong>Symptoms</strong><span>of pleural effusion</span></span>
+            </button>
+            <button class="suggestion glass" type="button" data-prompt="How is pneumonia treated?">
+              <span class="app-icon mini teal"><svg class="icon"><use href="#i-stethoscope"/></svg></span>
+              <span class="suggestion-text"><strong>Treatment</strong><span>of pneumonia</span></span>
+            </button>
+            <button class="suggestion glass" type="button" data-prompt="What does cardiomegaly mean on a chest X-ray?">
+              <span class="app-icon mini red"><svg class="icon"><use href="#i-heart"/></svg></span>
+              <span class="suggestion-text"><strong>Explain a finding</strong><span>cardiomegaly on a chest X-ray</span></span>
+            </button>
+            <button class="suggestion glass" type="button" data-prompt="Zatürre nasıl tedavi edilir?">
+              <span class="app-icon mini indigo"><svg class="icon"><use href="#i-globe"/></svg></span>
+              <span class="suggestion-text"><strong>Türkçe sor</strong><span>Zatürre nasıl tedavi edilir?</span></span>
+            </button>
+          </div>
+        </section>
+        <div id="messages" class="messages" aria-live="polite"></div>
+      </div>
+
+      <form id="composer" class="composer composer-dock glass" aria-label="Ask CloudMed">
+        <div id="lang-switch" class="segmented segmented-sm" role="radiogroup" aria-label="Answer language">
+          <input type="radio" name="language" id="lang-en" value="en" checked><label for="lang-en">EN</label>
+          <input type="radio" name="language" id="lang-tr" value="tr"><label for="lang-tr">TR</label>
+          <span class="thumb" aria-hidden="true"></span>
+        </div>
+        <textarea id="question" rows="1" maxlength="2000" placeholder="Ask CloudMed about your health…" aria-label="Your question"></textarea>
+        <button id="send" class="send" type="submit" aria-label="Send" disabled><svg class="icon"><use href="#i-arrow-up"/></svg></button>
+      </form>
+      <p class="fineprint chat-fineprint">CloudMed can make mistakes and is not for emergencies. In an emergency, call 112.</p>
+    </main>
+  </div>
+
+  <!-- ======================================================================= Sheets and alerts -->
+  <dialog id="drug-sheet" class="sheet" aria-labelledby="drug-title">
+    <div class="sheet-inner glass">
+      <header class="sheet-head">
+        <span class="app-icon mini green"><svg class="icon"><use href="#i-pill"/></svg></span>
+        <div><h2 id="drug-title">Drug facts</h2><p>Official label information from the U.S. FDA.</p></div>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+      </header>
+      <form id="drug-form" class="search search-lg">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="drug-name" type="text" inputmode="search" enterkeyhint="search" placeholder="Brand or generic name, e.g. ibuprofen" aria-label="Drug name" autocomplete="off" maxlength="60">
+        <button class="btn btn-gel btn-sm" type="submit">Search</button>
+      </form>
+      <div id="drug-results" class="sheet-body"><p class="placeholder">Search for a medicine to see its purpose, uses, warnings and directions.</p></div>
+    </div>
+  </dialog>
+
+  <dialog id="kb-sheet" class="sheet" aria-labelledby="kb-title">
+    <div class="sheet-inner glass">
+      <header class="sheet-head">
+        <span class="app-icon mini blue"><svg class="icon"><use href="#i-book"/></svg></span>
+        <div><h2 id="kb-title">Knowledge base</h2><p id="kb-id"></p></div>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+      </header>
+      <div id="kb-body" class="sheet-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="alert-dialog" class="alert" aria-labelledby="alert-title">
+    <form method="dialog" class="alert-inner glass">
+      <h2 id="alert-title"></h2>
+      <p id="alert-text"></p>
+      <input id="alert-input" class="alert-input" maxlength="200" aria-labelledby="alert-title" hidden>
+      <div class="alert-actions">
+        <button id="alert-ok" class="btn btn-gel" value="ok">OK</button>
+        <button class="btn btn-ghost" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

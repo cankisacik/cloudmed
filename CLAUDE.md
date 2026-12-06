@@ -30,7 +30,7 @@ any of these.
 | `app/services/` | `llm.py` (OpenRouter client), `openfda.py`, `assistant.py` (retrieval + answer pipeline) |
 | `app/guard.py`, `app/guard_patterns.json` | prompt-safety guardrails (EN + TR) |
 | `app/middleware.py` | security headers, `X-Served-By: <pod name>`, scanner blocking |
-| `app/static/` | web UI (plain JS; served under a strict CSP: no inline scripts or styles) |
+| `app/static/` | web UI: landing, sign-in/sign-up and chat views switched by URL hash (plain JS; strict CSP: no inline scripts or styles; must work in Safari 15) |
 | `app/db_init.py`, `db/schema.sql`, `data/chest-xray.jsonl` | idempotent schema, roles, grants, RLS policies, seed data, admin account |
 | `tests/` | unit, API and database-policy tests |
 | `deploy/gke/*.yaml` | Kubernetes manifests (placeholders `__IMAGE__`, `__DB_HOST__`, `__DOMAIN__`) |

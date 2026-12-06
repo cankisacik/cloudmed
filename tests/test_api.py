@@ -31,8 +31,10 @@ def test_web_interface_is_served_with_csp(client):
     assert page.status_code == 200 and "text/html" in page.headers["content-type"]
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert '<script src="/static/app.js"' in page.text
-    assert client.get("/static/app.js").status_code == 200
-    assert client.get("/static/style.css").status_code == 200
+    # the CSP silently blocks inline code, so the page must not contain any
+    assert "<script>" not in page.text and "<style" not in page.text and " style=" not in page.text
+    for asset in ("app.js", "style.css", "favicon.svg"):
+        assert client.get(f"/static/{asset}").status_code == 200
 
 
 def test_register_login_me(client):

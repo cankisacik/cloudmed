@@ -41,9 +41,11 @@ CloudMed is an educational project and does not replace professional medical adv
   flagged, e-mail addresses and ID numbers are removed before text leaves the system, and model
   output containing HTML/JavaScript is rejected.
 - **Languages:** answers in English or Turkish (`"language": "en"` or `"tr"`).
-- **Web interface:** a single page at `/` (log in, ask questions, follow-ups, past consultations,
-  drug lookup) that only calls the REST API; served from the same HTTPS address with a strict
-  Content-Security-Policy.
+- **Web interface:** a landing page, sign-in / sign-up and a chat app in one page (`#/`, `#/login`,
+  `#/register`, `#/chat/<id>`): history grouped by date with search, rename and delete, citations
+  that open their knowledge-base entry, a drug-facts sheet, light and dark themes, and layouts for
+  desktop and phone. It only calls the REST API and is served from the same HTTPS address under a
+  strict Content-Security-Policy. It honours the "reduce motion" and "reduce transparency" settings.
 - **Elastic deployment:** 1 to 4 identical API pods behind a load balancer, scaled automatically by
   CPU load; every response names the pod that served it (`X-Served-By` header).
 
@@ -370,7 +372,7 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 │   ├── errors.py            exceptions and their HTTP status codes
 │   ├── schemas.py           request and response models
 │   ├── middleware.py        security headers, X-Served-By, blocking of scanner requests
-│   ├── static/              web interface (index.html, app.js, style.css)
+│   ├── static/              web interface (index.html, app.js, style.css, favicon.svg)
 │   ├── guard.py             prompt-safety guardrails
 │   ├── guard_patterns.json  guardrail patterns (English and Turkish)
 │   ├── prompts/             system and task prompts

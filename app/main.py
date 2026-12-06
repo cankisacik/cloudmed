@@ -83,5 +83,5 @@ PAGE_CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; ba
 
 @app.get("/", include_in_schema=False)
 def index():
-    """Serve the web interface, a single page that uses the REST API."""
+    """Serve the web interface: landing page, sign-in/sign-up and chat app in one page (hash routes)."""
     return FileResponse(STATIC_DIR / "index.html", headers={"Content-Security-Policy": PAGE_CSP})
