@@ -36,4 +36,5 @@ gcloud iam service-accounts delete "cloudmed-gke-nodes@${PROJECT_ID}.iam.gservic
 # CI/CD (deploy/gke_cicd_setup.sh): the GitHub Actions deployer and its identity pool.
 gcloud iam service-accounts delete "cloudmed-github-deployer@${PROJECT_ID}.iam.gserviceaccount.com" --quiet || true
 gcloud iam workload-identity-pools delete github --location=global --quiet || true
+gcloud iam roles delete cloudmedDeployer --project="$PROJECT_ID" --quiet || true
 echo "Done. (The VPC peering range google-managed-services-default is left in place; it costs nothing.)"

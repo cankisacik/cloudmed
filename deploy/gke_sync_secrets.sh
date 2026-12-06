@@ -10,8 +10,8 @@
 #   (paste the key, press Enter; use `secrets create` instead of `versions add` the first time)
 #
 # deploy/gke_deploy.sh runs this script too (with RESTART=0, it restarts the pods
-# itself). The CI/CD pipeline deliberately cannot read Secret Manager, so a new
-# secret value reaches the pods only through this script.
+# itself). The CI/CD pipeline deliberately can read neither Secret Manager nor the
+# Kubernetes Secrets, so a new secret value reaches the pods only through this script.
 #
 # Needs a running cluster (resume it first if it is paused).
 # =============================================================================

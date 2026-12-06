@@ -16,8 +16,12 @@
 # that is allowed to deploy (default refs/heads/main).
 #
 # The deployer account may only push images to the cloudmed Artifact Registry
-# repository and manage Kubernetes objects in the cluster (roles/container.developer);
-# it cannot read Secret Manager, change IAM or create/delete infrastructure.
+# repository and manage Kubernetes objects in the cluster, through the custom role
+# "cloudmedDeployer": the permissions of roles/container.developer without
+# container.secrets.*. It can therefore neither read Secret Manager nor the copies
+# of the secrets inside the cluster (Kubernetes Secrets), and it cannot change IAM
+# or create/delete infrastructure. Deployments only reference Secrets by name,
+# which needs no permission on them.
 # =============================================================================
 set -euo pipefail
 
@@ -30,6 +34,7 @@ POOL="github"
 PROVIDER="cloudmed-repo"
 SA_NAME="cloudmed-github-deployer"
 SA="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+ROLE_ID="cloudmedDeployer"
 
 gcloud config set project "$PROJECT_ID" >/dev/null
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
@@ -62,8 +67,25 @@ if ! gcloud iam service-accounts describe "$SA" >/dev/null 2>&1; then
 fi
 gcloud artifacts repositories add-iam-policy-binding cloudmed --location="$REGION" \
   --member="serviceAccount:${SA}" --role=roles/artifactregistry.writer >/dev/null
+
+echo "==> Custom role ${ROLE_ID}: roles/container.developer without access to Kubernetes Secrets"
+PERMISSIONS="$(gcloud iam roles describe roles/container.developer --format='value(includedPermissions)' |
+  tr ';' '\n' | grep -v -e '^container\.secrets\.' -e '^resourcemanager\.projects\.list$' |  # (*)
+  paste -sd, -)"
+# (*) resourcemanager.projects.list is not allowed in project-level custom roles.
+if gcloud iam roles describe "$ROLE_ID" --project="$PROJECT_ID" >/dev/null 2>&1; then
+  gcloud iam roles update "$ROLE_ID" --project="$PROJECT_ID" --permissions="$PERMISSIONS" --quiet >/dev/null
+else
+  gcloud iam roles create "$ROLE_ID" --project="$PROJECT_ID" --stage=GA --quiet \
+    --title="CloudMed deployer" \
+    --description="Kubernetes Engine Developer without access to Kubernetes Secrets (GitHub Actions CD)" \
+    --permissions="$PERMISSIONS" >/dev/null
+fi
 gcloud projects add-iam-policy-binding "$PROJECT_ID" --condition=None \
-  --member="serviceAccount:${SA}" --role=roles/container.developer >/dev/null
+  --member="serviceAccount:${SA}" --role="projects/${PROJECT_ID}/roles/${ROLE_ID}" >/dev/null
+# Earlier versions of this script granted the full roles/container.developer: remove it.
+gcloud projects remove-iam-policy-binding "$PROJECT_ID" --condition=None \
+  --member="serviceAccount:${SA}" --role=roles/container.developer >/dev/null 2>&1 || true
 # Only workflow runs of this repository may act as the deployer.
 gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL}/attribute.repository_id/${REPO_ID}" >/dev/null
