@@ -382,9 +382,12 @@ autoscaler, which takes minutes; the two nodes have room for all four pods, so C
 ### Demonstration
 
 ```bash
-kubectl -n cloudmed get hpa,pods -o wide -w                                              # terminal 1
+while true; do clear; date +%T; kubectl -n cloudmed get hpa,pods -o wide; sleep 2; done   # terminal 1 (Ctrl+C to stop)
 python3 deploy/load_test.py https://cloudmed.emrecimen.com --workers 8 --duration 180   # terminal 2
 ```
+
+`kubectl get` accepts `-w` with a single resource type only, so terminal 1 refreshes the HPA and the
+pods together every 2 s instead. `load_test.py` needs Python 3.10 or newer (macOS's `/usr/bin/python3` is 3.9).
 
 `load_test.py` (standard library, same idea as the Lab 11 load test) registers a throw-away account
 and logs in from several threads. Each login verifies a 600 000-round PBKDF2 hash, so CPU rises,

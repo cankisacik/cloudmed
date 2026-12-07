@@ -11,7 +11,8 @@ a CPU-heavy endpoint so the Horizontal Pod Autoscaler has something to react to:
   many requests each pod served (response header X-Served-By), so you can see
   the load balancer spread the traffic as the HPA adds pods.
 
-Run it against your own deployment only, next to `kubectl -n cloudmed get hpa,pods -w`:
+Needs Python 3.10+. Run it against your own deployment only, next to
+`kubectl -n cloudmed get hpa -w` and `kubectl -n cloudmed get pods -w`:
 
     python3 deploy/load_test.py https://cloudmed.example.com --workers 8 --duration 120
 """
@@ -89,7 +90,7 @@ def main() -> None:
     username, password = f"loadtest_{secrets.token_hex(4)}", secrets.token_urlsafe(16)
     status, _, _ = request(
         f"{base}/api/v1/auth/register",
-        f'{{"username": "{username}", "password": "{password}"}}'.encode(),
+        f'{{"username": "{username}", "password": "{password}", "email": "{username}@example.com"}}'.encode(),
         "application/json",
     )
     if status != 201:
