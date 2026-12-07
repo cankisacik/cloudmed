@@ -4,10 +4,12 @@ Prompt-safety guardrails, ported from the MedLLM capstone (guard_service.py).
 Every question is screened *before* it reaches the external LLM and every
 answer is screened *after* it comes back:
 
-* blocks prompt-injection / jailbreak attempts (English + Turkish patterns,
+* blocks prompt-injection / jailbreak attempts (English + Turkish wording,
   also inside base64-encoded fragments and zero-width-character tricks);
 * answers greetings and non-medical questions without calling the LLM
-  (no tokens spent);
+  (no tokens spent). Questions must be in English: the medical keywords are
+  English, so a question in another language counts as out of scope. The
+  injection patterns stay bilingual, attacks are not bound to a language;
 * flags emergencies so the answer urges the user to seek urgent care;
 * redacts e-mail addresses, national-ID-like numbers and secrets from text
   sent to the third-party LLM;
@@ -40,18 +42,11 @@ GREETING_PATTERNS = _patterns["GREETING_PATTERNS"]
 ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\ufeff]")  # zero-width space / non-joiner / joiner, BOM
 WHITESPACE_RE = re.compile(r"\s+")
 
-# User-facing explanations for blocked questions (English and Turkish, as in the MedLLM capstone).
+# User-facing explanations for blocked questions.
 BLOCK_MESSAGES = {
-    "en": {
-        "PROMPT_INJECTION": "The request was rejected because it tries to override CloudMed's safety instructions. Please rephrase your medical question normally.",
-        "GREETING": "Hello! I am CloudMed, an assistant for medical questions. Please ask a health-related question.",
-        "OUT_OF_SCOPE": "CloudMed only answers medical and health-related questions.",
-    },
-    "tr": {
-        "PROMPT_INJECTION": "İstek, CloudMed'in güvenlik talimatlarını aşmaya çalıştığı için reddedildi. Lütfen tıbbi sorunuzu normal şekilde sorun.",
-        "GREETING": "Merhaba! Ben CloudMed, tıbbi sorular için bir asistanım. Lütfen sağlıkla ilgili bir soru sorun.",
-        "OUT_OF_SCOPE": "CloudMed yalnızca tıp ve sağlıkla ilgili soruları yanıtlar.",
-    },
+    "PROMPT_INJECTION": "The request was rejected because it tries to override CloudMed's safety instructions. Please rephrase your medical question normally.",
+    "GREETING": "Hello! I am CloudMed, an assistant for medical questions. Please ask a health-related question.",
+    "OUT_OF_SCOPE": "CloudMed only answers medical and health-related questions, asked in English.",
 }
 
 
@@ -135,13 +130,12 @@ def assess_text(text: str | None, *, source: str = "user_query", history: list[d
     return SafetyAssessment(source, "block" if blocked else "allow", sorted(labels), reasons, route)
 
 
-def block_message(assessment: SafetyAssessment, language: str = "en") -> str:
-    """Human-readable reason for a blocked question, in the consultation language."""
-    messages = BLOCK_MESSAGES.get(language, BLOCK_MESSAGES["en"])
+def block_message(assessment: SafetyAssessment) -> str:
+    """Human-readable reason for a blocked question."""
     for label in ("PROMPT_INJECTION", "GREETING", "OUT_OF_SCOPE"):
         if label in assessment.labels:
-            return messages[label]
-    return messages["PROMPT_INJECTION"]
+            return BLOCK_MESSAGES[label]
+    return BLOCK_MESSAGES["PROMPT_INJECTION"]
 
 
 def should_drop_retrieved_context(text: str) -> bool:

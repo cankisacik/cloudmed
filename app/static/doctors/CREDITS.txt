@@ -1,0 +1,31 @@
+Portraits of the demo doctor directory
+======================================
+
+The doctors of data/doctors.json are fictional. Their portraits are stock photos from Pexels,
+used under the Pexels license (https://www.pexels.com/license/): free to use, no attribution
+required. Each file is the original photo cropped to the face and scaled to 240 x 240 pixels.
+The people shown are models: they are not the doctors named in the directory and have no
+connection with CloudMed or with the hospitals listed there.
+
+file                 source
+ayse-demirtas.jpg    https://www.pexels.com/photo/8459997/
+burak-sahin.jpg      https://www.pexels.com/photo/5888159/
+can-ozdemir.jpg      https://www.pexels.com/photo/37407198/
+deniz-celik.jpg      https://www.pexels.com/photo/14438788/
+ece-aydin.jpg        https://www.pexels.com/photo/20527270/
+elif-korkmaz.jpg     https://www.pexels.com/photo/6749773/
+emre-kaplan.jpg      https://www.pexels.com/photo/6129500/
+gizem-polat.jpg      https://www.pexels.com/photo/4173251/
+gokhan-yildiz.jpg    https://www.pexels.com/photo/26886763/
+hakan-turkmen.jpg    https://www.pexels.com/photo/8460157/
+kerem-aslan.jpg      https://www.pexels.com/photo/13156759/
+mehmet-yalcin.jpg    https://www.pexels.com/photo/39192329/
+merve-dogan.jpg      https://www.pexels.com/photo/19131217/
+murat-erdem.jpg      https://www.pexels.com/photo/5531446/
+nilgun-ozturk.jpg    https://www.pexels.com/photo/38618420/
+onur-tekin.jpg       https://www.pexels.com/photo/19438563/
+pinar-kilic.jpg      https://www.pexels.com/photo/7861059/
+seda-gunes.jpg       https://www.pexels.com/photo/5998480/
+selim-arikan.jpg     https://www.pexels.com/photo/13422327/
+tolga-bozkurt.jpg    https://www.pexels.com/photo/6129497/
+zeynep-aksoy.jpg     https://www.pexels.com/photo/15752232/

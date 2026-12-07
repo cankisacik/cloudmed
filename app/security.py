@@ -11,6 +11,9 @@ Hash-based authentication
   * After login the client receives a JWT access token signed with
     HMAC-SHA256 (HS256) and a server-side secret kept in Secret Manager.
     Changing any byte of the token invalidates the signature (401).
+  * A new account must confirm its e-mail address with a 6-digit code before
+    it can log in. Only an HMAC of the code is stored; it expires after 15
+    minutes and after five wrong guesses (see db/schema.sql, section 6).
 
 User accounts and access management
   * `get_current_user` turns a Bearer token into the caller (401 otherwise).
@@ -53,6 +56,7 @@ class CurrentUser:
     id: int
     username: str
     role: str  # "user" or "admin"
+    email_verified: bool = True  # False only between registration and entering the confirmation code
 
 
 def hash_password(password: str) -> str:
@@ -80,12 +84,13 @@ def verify_password(password: str, stored_hash: str) -> bool:
 def authenticate(username: str, password: str) -> CurrentUser | None:
     """Return the user if the credentials are valid, otherwise None.
 
-    The lookup goes through the SECURITY DEFINER function auth_get_user(),
-    because the API's database role is not allowed to read password hashes.
+    `username` may also be the account's e-mail address. The lookup goes
+    through the SECURITY DEFINER function auth_find_login(), because the API's
+    database role is not allowed to read password hashes.
     """
     with db.transaction() as conn:
         row = conn.execute(
-            "SELECT id, username, password_hash, role FROM auth_get_user(%s)", (username,)
+            "SELECT id, username, password_hash, role, verified FROM auth_find_login(%s)", (username,)
         ).fetchone()
     if row is None:
         # Spend the same time as a real check so response times don't reveal valid usernames.
@@ -93,7 +98,21 @@ def authenticate(username: str, password: str) -> CurrentUser | None:
         return None
     if not verify_password(password, row["password_hash"]):
         return None
-    return CurrentUser(row["id"], row["username"], row["role"])
+    return CurrentUser(row["id"], row["username"], row["role"], row["verified"])
+
+
+def new_email_code() -> str:
+    """A random 6-digit confirmation code from the operating system's CSPRNG."""
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def hash_email_code(user_id: int, code: str) -> str:
+    """HMAC-SHA256 of a confirmation code, keyed with the server secret and bound to the account.
+
+    The database stores only this value, so reading the table does not reveal a usable code.
+    """
+    key = get_settings().jwt_secret.encode("utf-8")
+    return hmac.new(key, f"email-code:{user_id}:{code}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def create_access_token(user: CurrentUser) -> str:

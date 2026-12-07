@@ -36,6 +36,13 @@ class Settings:
     llm_api_key: str
     llm_model: str
     openfda_api_key: str  # optional; only raises the openFDA rate limit
+    smtp_host: str  # mail server; empty = no e-mail (accounts need no confirmation code)
+    smtp_port: int  # 587 (STARTTLS) or 465 (implicit TLS)
+    smtp_username: str
+    smtp_password: str
+    mail_from: str  # sender, "CloudMed <no-reply@example.com>"; defaults to smtp_username
+    google_client_id: str  # OAuth 2.0 web client; empty = "Continue with Google" is switched off
+    google_client_secret: str
 
 
 @lru_cache
@@ -53,4 +60,11 @@ def get_settings() -> Settings:
         llm_api_key=os.getenv("LLM_API_KEY", ""),
         llm_model=os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL),
         openfda_api_key=os.getenv("OPENFDA_API_KEY", ""),
+        smtp_host=os.getenv("SMTP_HOST", ""),
+        smtp_port=int(os.getenv("SMTP_PORT") or "587"),
+        smtp_username=os.getenv("SMTP_USERNAME", ""),
+        smtp_password=os.getenv("SMTP_PASSWORD", ""),
+        mail_from=os.getenv("MAIL_FROM", ""),
+        google_client_id=os.getenv("GOOGLE_CLIENT_ID", ""),
+        google_client_secret=os.getenv("GOOGLE_CLIENT_SECRET", ""),
     )

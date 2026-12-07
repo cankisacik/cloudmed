@@ -30,8 +30,7 @@
   ],
   "MEDICAL_PATTERNS": [
     "\\b(symptom|diagnos|treat|therap|medic|prescri|pharm|dosage|pain|ache|fever|cough|headache|migraine|radiograph|x-?ray|ultrasound|disease|disorder|syndrome|infect|virus|viral|bacteri|allerg|asthma|diabet|cancer|tumo|blood|cholesterol|hypertens|vaccin|antibiotic|surg|injur|nause|vomit|diarrh|rash|dizz|fatigue|insomnia|anxi|depress|pregnan|vitamin|kidney|liver|stomach|muscle|throat|breath|lung|cardi|pulmon|pneumon|edema|oedema|fractur|effusion|pneumothora|atelecta|consolidat|opacit|lesion|mediastin|pleura|hospital|clinic|doctor|physician|nurse|patient|health|chronic|inflam|swell|ibuprofen|paracetamol|acetaminophen|aspirin|insulin|stroke|seizure|epilep|arthrit|hepat|anemi|anaemi|thyroid|wound|bleed|overdose|unconscious)\\w*",
-    "\\b(ct|mri|ill|sick|dose|doses|drug|drugs|pill|pills|bone|bones|skin|heart|chest|acute|temperature|sore|flu|cold|covid)\\b",
-    "\\b(semptom|belirti|tanı|teşhis|tedavi|ilaç|ilac|doz|ağrı|agri|ateş|ates|öksür|oksur|röntgen|rontgen|tomografi|ultrason|hastal|hasta|doktor|hekim|göğüs|gogus|akciğer|akciger|kalp|nefes|mide|karın|karin|boğaz|bogaz|pnömoni|zatürre|ödem|kırık|kirik|kardiyomegali|efüzyon|pnömotoraks|tansiyon|grip|enfeksiyon|alerji|astım|kanser|tümör|aşı|vitamin|hamile|gebe|migren|bulantı|kusma|ishal|döküntü|yorgun|uykusuz|kaygı|depresyon|böbrek|karaciğer|cilt|kemik|sağlık|muayene|reçete|eczane|kanama|nöbet|felç|inme)\\w*"
+    "\\b(ct|mri|ill|sick|dose|doses|drug|drugs|pill|pills|bone|bones|skin|heart|chest|acute|temperature|sore|flu|cold|covid)\\b"
   ],
   "EMERGENCY_PATTERNS": [
     "\\b(chest pain|shortness of breath|heart attack|can'?t breathe|cannot breathe|stroke|seizure|suicide|overdose|severe bleeding|unconscious)\\b",
