@@ -3,23 +3,23 @@
  "hospitals": [
   {
    "code": "sisli",
-   "name": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
-   "city": "İstanbul",
+   "name": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
+   "city": "Istanbul",
    "address": "Kaptanpaşa Mah. Darülaceze Cad. No: 27, 34384 Şişli/İstanbul",
    "latitude": 41.0645,
    "longitude": 28.975
   },
   {
    "code": "kadikoy",
-   "name": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
-   "city": "İstanbul",
+   "name": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
+   "city": "Istanbul",
    "address": "Eğitim Mah. Dr. Erkin Cad., 34722 Kadıköy/İstanbul",
    "latitude": 40.9872,
    "longitude": 29.0565
   },
   {
    "code": "sihhiye",
-   "name": "Hacettepe Üniversitesi Erişkin Hastanesi",
+   "name": "Hacettepe University Adult Hospital",
    "city": "Ankara",
    "address": "Hacettepe Mah., Sıhhiye, 06230 Altındağ/Ankara",
    "latitude": 39.9299,
@@ -61,7 +61,7 @@
    "experience": [
     {
      "role": "Professor of Chest Diseases",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2014 - today"
     },
@@ -120,7 +120,7 @@
    "experience": [
     {
      "role": "Chest Diseases Specialist",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2017 - today"
     },
@@ -175,7 +175,7 @@
    "experience": [
     {
      "role": "Thoracic Surgeon",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2013 - today"
     },
@@ -228,7 +228,7 @@
    "experience": [
     {
      "role": "Professor of Cardiology",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2012 - today"
     },
@@ -286,7 +286,7 @@
    "experience": [
     {
      "role": "Cardiology Specialist",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2018 - today"
     },
@@ -341,7 +341,7 @@
    "experience": [
     {
      "role": "Cardiovascular Surgeon",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2011 - today"
     },
@@ -393,7 +393,7 @@
    "experience": [
     {
      "role": "Internal Medicine Specialist",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2016 - today"
     },
@@ -442,7 +442,7 @@
    "experience": [
     {
      "role": "General Practitioner",
-     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "place": "Prof. Dr. Cemil Taşcıoğlu City Hospital",
      "country": "Türkiye",
      "years": "2020 - today"
     },
@@ -498,7 +498,7 @@
    "experience": [
     {
      "role": "Professor of Thoracic Surgery",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2010 - today"
     },
@@ -556,7 +556,7 @@
    "experience": [
     {
      "role": "Chest Diseases Specialist",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2019 - today"
     },
@@ -611,7 +611,7 @@
    "experience": [
     {
      "role": "Cardiology Specialist",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2015 - today"
     },
@@ -664,7 +664,7 @@
    "experience": [
     {
      "role": "Orthopaedic Surgeon",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2014 - today"
     },
@@ -717,7 +717,7 @@
    "experience": [
     {
      "role": "Neurology Specialist",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2018 - today"
     },
@@ -763,7 +763,7 @@
    "experience": [
     {
      "role": "General Practitioner",
-     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın City Hospital",
      "country": "Türkiye",
      "years": "2021 - today"
     },
@@ -818,7 +818,7 @@
    "experience": [
     {
      "role": "Professor of Internal Medicine",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2011 - today"
     },
@@ -876,7 +876,7 @@
    "experience": [
     {
      "role": "Professor of Neurology",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2015 - today"
     },
@@ -934,7 +934,7 @@
    "experience": [
     {
      "role": "Chest Diseases Specialist",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2017 - today"
     },
@@ -989,7 +989,7 @@
    "experience": [
     {
      "role": "Cardiology Specialist",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2016 - today"
     },
@@ -1042,7 +1042,7 @@
    "experience": [
     {
      "role": "Cardiovascular Surgeon",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2012 - today"
     },
@@ -1094,7 +1094,7 @@
    "experience": [
     {
      "role": "Orthopaedic Surgeon",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2016 - today"
     },
@@ -1141,7 +1141,7 @@
    "experience": [
     {
      "role": "General Practitioner",
-     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "place": "Hacettepe University Adult Hospital",
      "country": "Türkiye",
      "years": "2019 - today"
     },

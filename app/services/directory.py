@@ -12,16 +12,16 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg import Connection
 
-# code -> (English name, Turkish name). The LLM chooses one of these codes (app/services/referral.py).
+# code -> name. The LLM chooses one of these codes (app/services/referral.py).
 SPECIALTIES = {
-    "pulmonology": ("Chest diseases (pulmonology)", "Göğüs Hastalıkları"),
-    "cardiology": ("Cardiology", "Kardiyoloji"),
-    "thoracic_surgery": ("Thoracic surgery", "Göğüs Cerrahisi"),
-    "cardiovascular_surgery": ("Cardiovascular surgery", "Kalp ve Damar Cerrahisi"),
-    "orthopedics": ("Orthopaedics and traumatology", "Ortopedi ve Travmatoloji"),
-    "internal_medicine": ("Internal medicine", "İç Hastalıkları"),
-    "neurology": ("Neurology", "Nöroloji"),
-    "family_medicine": ("General practice", "Aile Hekimliği"),
+    "pulmonology": "Chest diseases (pulmonology)",
+    "cardiology": "Cardiology",
+    "thoracic_surgery": "Thoracic surgery",
+    "cardiovascular_surgery": "Cardiovascular surgery",
+    "orthopedics": "Orthopaedics and traumatology",
+    "internal_medicine": "Internal medicine",
+    "neurology": "Neurology",
+    "family_medicine": "General practice",
 }
 GENERAL_PRACTICE = "family_medicine"
 # The surgical or medical counterpart of a specialty, offered next to it.
@@ -37,10 +37,7 @@ CLINIC_TZ = timezone(timedelta(hours=3), "TRT")
 SLOT = timedelta(minutes=30)
 BOOKING_DAYS = 14  # appointments can be booked from tomorrow up to this many days ahead
 
-DISPLAY_NAME = (
-    "CASE d.title WHEN 'professor' THEN 'Prof. Dr. ' WHEN 'specialist' THEN 'Uzm. Dr. ' "
-    "WHEN 'surgeon' THEN 'Op. Dr. ' ELSE 'Dr. ' END || d.full_name"
-)
+DISPLAY_NAME = "CASE d.title WHEN 'professor' THEN 'Prof. ' ELSE 'Dr. ' END || d.full_name"
 HOSPITAL_JSON = (
     "json_build_object('id', h.id, 'name', h.name, 'city', h.city, 'address', h.address, "
     "'latitude', h.latitude, 'longitude', h.longitude, "
@@ -55,10 +52,9 @@ DOCTOR_SUMMARY = (
 DOCTORS_FROM = "FROM doctors d JOIN hospitals h ON h.id = d.hospital_id"
 
 
-def specialty_name(code: str, language: str = "en") -> str:
-    """Human-readable name of a specialty code in English or Turkish."""
-    names = SPECIALTIES.get(code)
-    return names[language == "tr"] if names else code.replace("_", " ").capitalize()
+def specialty_name(code: str) -> str:
+    """Human-readable name of a specialty code."""
+    return SPECIALTIES.get(code) or code.replace("_", " ").capitalize()
 
 
 def referral_specialties(primary: str) -> list[str]:

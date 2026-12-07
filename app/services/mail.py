@@ -35,36 +35,10 @@ CODE_MINUTES = 15  # lifetime of a confirmation code, see auth_set_email_code() 
 
 logger = logging.getLogger(__name__)
 
-APPOINTMENT_TEXT = {
-    "en": {
-        "subject": "Appointment confirmed: {doctor}, {when}",
-        "heading": "Your appointment is confirmed",
-        "intro": "Hello {username}, here is everything you need for your visit.",
-        "doctor": "Doctor", "clinic": "Clinic", "when": "When", "where": "Where",
-        "duration": "Türkiye time, 30 minutes",
-        "map": "Open in Google Maps",
-        "triage": "Triage summary", "urgency": "Urgency", "why": "Why this clinic",
-        "questions": "Questions you can ask the doctor",
-        "calendar": "The attached invitation adds the appointment to your calendar. You can accept or decline it "
-                    "(RSVP) in your mail or calendar app.",
-        "urgencies": {"emergency": "Emergency: go to an emergency department or call 112 now",
-                      "urgent": "Urgent: see a doctor within a few days", "routine": "Routine"},
-    },
-    "tr": {
-        "subject": "Randevunuz onaylandı: {doctor}, {when}",
-        "heading": "Randevunuz onaylandı",
-        "intro": "Merhaba {username}, muayeneniz için gereken her şey aşağıda.",
-        "doctor": "Doktor", "clinic": "Bölüm", "when": "Tarih ve saat", "where": "Adres",
-        "duration": "Türkiye saati, 30 dakika",
-        "map": "Google Haritalar'da aç",
-        "triage": "Triyaj özeti", "urgency": "Aciliyet", "why": "Neden bu bölüm",
-        "questions": "Doktora sorabileceğiniz sorular",
-        "calendar": "Ekteki davet randevuyu takviminize ekler. E-posta veya takvim uygulamanızdan kabul ya da "
-                    "reddedebilirsiniz (LCV).",
-        "urgencies": {"emergency": "Acil: hemen bir acil servise gidin veya 112'yi arayın",
-                      "urgent": "Öncelikli: birkaç gün içinde bir doktora görünün", "routine": "Rutin"},
-    },
-}
+URGENCIES = {"emergency": "Emergency: go to an emergency department or call 112 now",
+             "urgent": "Urgent: see a doctor within a few days", "routine": "Routine"}
+CALENDAR_NOTE = ("The attached invitation adds the appointment to your calendar. You can accept or decline it "
+                 "(RSVP) in your mail or calendar app.")
 
 
 def is_configured() -> bool:
@@ -120,78 +94,73 @@ def send(to: str, subject: str, text: str, html_body: str, invitation: str | Non
 
 
 def send_confirmation_code(to: str, username: str, code: str) -> None:
-    """Send the 6-digit code that confirms a new account's e-mail address (English and Turkish)."""
+    """Send the 6-digit code that confirms a new account's e-mail address."""
     name = html.escape(username)
     text = (
         f"Hello {username},\n\nYour CloudMed confirmation code is: {code}\n"
-        f"It is valid for {CODE_MINUTES} minutes. If you did not create a CloudMed account, ignore this e-mail.\n\n"
-        f"Merhaba {username},\n\nCloudMed onay kodunuz: {code}\n"
-        f"Kod {CODE_MINUTES} dakika geçerlidir. CloudMed hesabı oluşturmadıysanız bu e-postayı yok sayabilirsiniz.\n"
+        f"It is valid for {CODE_MINUTES} minutes. If you did not create a CloudMed account, ignore this e-mail.\n"
     )
     body = (
         f"<p>Hello {name}, enter this code in CloudMed to confirm your e-mail address:</p>"
         f'<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:20px 0;color:#0a84ff">{code}</p>'
         f"<p>It is valid for {CODE_MINUTES} minutes. If you did not create a CloudMed account, ignore this e-mail.</p>"
-        f'<p style="color:#6b7785">Merhaba {name}, e-posta adresinizi onaylamak için bu kodu CloudMed\'e girin. '
-        f"Kod {CODE_MINUTES} dakika geçerlidir. CloudMed hesabı oluşturmadıysanız bu e-postayı yok sayabilirsiniz.</p>"
     )
     send(to, f"CloudMed confirmation code: {code}", text, _page("Confirm your e-mail address", body))
 
 
 def send_appointment(to: str, username: str, appointment: dict) -> None:
     """Send the appointment confirmation: triage summary, questions, location and calendar invitation."""
-    language = invite.language_of(appointment)
-    labels, doctor, triage = APPOINTMENT_TEXT[language], appointment["doctor"], appointment.get("triage") or {}
+    doctor, triage = appointment["doctor"], appointment.get("triage") or {}
     hospital = doctor["hospital"]
-    when = invite.format_when(appointment["starts_at"], language)
-    clinic = specialty_name(doctor["specialty"], language)
-    urgency = labels["urgencies"].get(triage.get("urgency"))
+    when = invite.format_when(appointment["starts_at"])
+    clinic = specialty_name(doctor["specialty"])
+    urgency = URGENCIES.get(triage.get("urgency"))
     questions = triage.get("questions") or []
+    intro, duration = f"Hello {username}, here is everything you need for your visit.", "Türkiye time, 30 minutes"
 
     text = [
-        labels["intro"].format(username=username), "",
-        f"{labels['doctor']}: {doctor['display_name']}",
-        f"{labels['clinic']}: {clinic}",
-        f"{labels['when']}: {when} ({labels['duration']})",
-        f"{labels['where']}: {hospital['name']}, {hospital['address']}",
-        f"{labels['map']}: {hospital['maps_url']}",
+        intro, "",
+        f"Doctor: {doctor['display_name']}",
+        f"Clinic: {clinic}",
+        f"When: {when} ({duration})",
+        f"Where: {hospital['name']}, {hospital['address']}",
+        f"Open in Google Maps: {hospital['maps_url']}",
     ]
     rows = "".join(
         f'<tr><td style="padding:6px 16px 6px 0;color:#6b7785;vertical-align:top;white-space:nowrap">{label}</td>'
         f'<td style="padding:6px 0">{value}</td></tr>'
         for label, value in (
-            (labels["doctor"], f"<strong>{html.escape(doctor['display_name'])}</strong>"),
-            (labels["clinic"], html.escape(clinic)),
-            (labels["when"], f"<strong>{html.escape(when)}</strong><br>{labels['duration']}"),
-            (labels["where"], f"{html.escape(hospital['name'])}<br>{html.escape(hospital['address'])}<br>"
-                              f'<a href="{html.escape(hospital["maps_url"])}" style="color:#0a84ff">{labels["map"]}</a>'),
+            ("Doctor", f"<strong>{html.escape(doctor['display_name'])}</strong>"),
+            ("Clinic", html.escape(clinic)),
+            ("When", f"<strong>{html.escape(when)}</strong><br>{duration}"),
+            ("Where", f"{html.escape(hospital['name'])}<br>{html.escape(hospital['address'])}<br>"
+                      f'<a href="{html.escape(hospital["maps_url"])}" style="color:#0a84ff">Open in Google Maps</a>'),
         )
     )
-    body = [f"<p>{html.escape(labels['intro'].format(username=username))}</p>", f'<table style="border-collapse:collapse">{rows}</table>']
+    body = [f"<p>{html.escape(intro)}</p>", f'<table style="border-collapse:collapse">{rows}</table>']
     if triage.get("summary"):
-        text += ["", f"{labels['triage']}:"]
-        body.append(f'<h2 style="font-size:16px;margin:24px 0 8px">{labels["triage"]}</h2>')
+        text += ["", "Triage summary:"]
+        body.append('<h2 style="font-size:16px;margin:24px 0 8px">Triage summary</h2>')
         if urgency:
-            text.append(f"{labels['urgency']}: {urgency}")
-            body.append(f"<p><strong>{labels['urgency']}:</strong> {html.escape(urgency)}</p>")
+            text.append(f"Urgency: {urgency}")
+            body.append(f"<p><strong>Urgency:</strong> {html.escape(urgency)}</p>")
         text.append(triage["summary"])
         body.append(f"<p>{html.escape(triage['summary'])}</p>")
         if triage.get("reason"):
-            text.append(f"{labels['why']}: {triage['reason']}")
-            body.append(f"<p><strong>{labels['why']}:</strong> {html.escape(triage['reason'])}</p>")
+            text.append(f"Why this clinic: {triage['reason']}")
+            body.append(f"<p><strong>Why this clinic:</strong> {html.escape(triage['reason'])}</p>")
     if questions:
-        text += ["", f"{labels['questions']}:", *(f"{n}. {question}" for n, question in enumerate(questions, 1))]
-        body.append(f'<h2 style="font-size:16px;margin:24px 0 8px">{labels["questions"]}</h2>')
+        text += ["", "Questions you can ask the doctor:", *(f"{n}. {question}" for n, question in enumerate(questions, 1))]
+        body.append('<h2 style="font-size:16px;margin:24px 0 8px">Questions you can ask the doctor</h2>')
         body.append("<ol style=\"padding-left:20px;margin:0\">" + "".join(f"<li>{html.escape(q)}</li>" for q in questions) + "</ol>")
-    demo = invite.TEXT[language]["demo"]
-    text += ["", labels["calendar"], "", demo]
-    body.append(f'<p style="margin-top:24px">{labels["calendar"]}</p>')
+    text += ["", CALENDAR_NOTE, "", invite.DEMO_NOTE]
+    body.append(f'<p style="margin-top:24px">{CALENDAR_NOTE}</p>')
 
     send(
         to,
-        labels["subject"].format(doctor=doctor["display_name"], when=when),
+        f"Appointment confirmed: {doctor['display_name']}, {when}",
         "\n".join(text) + "\n",
-        _page(labels["heading"], "".join(body), demo),
+        _page("Your appointment is confirmed", "".join(body), invite.DEMO_NOTE),
         invitation=invite.appointment_invitation(appointment, attendee=to, organizer=sender()[1]),
     )
 

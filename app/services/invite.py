@@ -11,37 +11,16 @@ from datetime import datetime, timezone
 
 from app.services.directory import CLINIC_TZ, SLOT, specialty_name
 
-WEEKDAYS = {
-    "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
-    "tr": ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"),
-}
-MONTHS = {
-    "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-           "November", "December"),
-    "tr": ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
-           "Aralık"),
-}
-TEXT = {
-    "en": {"title": "Appointment: {doctor}", "triage": "Triage summary", "questions": "Questions for the doctor",
-           "map": "Map", "demo": "CloudMed is a course project: the hospital is real, the doctor is demo data, and no real appointment exists."},
-    "tr": {"title": "Randevu: {doctor}", "triage": "Triyaj özeti", "questions": "Doktora sorabileceğiniz sorular",
-           "map": "Harita", "demo": "CloudMed bir ders projesidir: hastane gerçektir, doktor demo verisidir ve gerçek bir randevu oluşturulmamıştır."},
-}
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+DEMO_NOTE = "CloudMed is a course project: the hospital is real, the doctor is demo data, and no real appointment exists."
 
 
-def language_of(appointment: dict) -> str:
-    """Language of an appointment's texts: that of the consultation it was booked from."""
-    language = (appointment.get("triage") or {}).get("language")
-    return language if language in TEXT else "en"
-
-
-def format_when(starts_at: datetime, language: str = "en") -> str:
+def format_when(starts_at: datetime) -> str:
     """Date and time of an appointment in Turkey time, e.g. 'Tuesday, 8 December 2026, 09:30'."""
     local = starts_at.astimezone(CLINIC_TZ)
-    weekday, month = WEEKDAYS[language][local.weekday()], MONTHS[language][local.month - 1]
-    if language == "tr":
-        return f"{local.day} {month} {local.year} {weekday}, {local:%H:%M}"
-    return f"{weekday}, {local.day} {month} {local.year}, {local:%H:%M}"
+    return f"{WEEKDAYS[local.weekday()]}, {local.day} {MONTHS[local.month - 1]} {local.year}, {local:%H:%M}"
 
 
 def appointment_invitation(appointment: dict, attendee: str | None = None, organizer: str | None = None) -> str:
@@ -50,15 +29,14 @@ def appointment_invitation(appointment: dict, attendee: str | None = None, organ
     With `attendee` and `organizer` (e-mail addresses) it is an invitation that
     asks for a reply; without them a plain event to add to a calendar.
     """
-    language = language_of(appointment)
-    text, doctor, triage = TEXT[language], appointment["doctor"], appointment.get("triage") or {}
+    doctor, triage = appointment["doctor"], appointment.get("triage") or {}
     hospital = doctor["hospital"]
-    description = [f"{doctor['display_name']} - {specialty_name(doctor['specialty'], language)}", hospital["name"]]
+    description = [f"{doctor['display_name']} - {specialty_name(doctor['specialty'])}", hospital["name"]]
     if triage.get("summary"):
-        description += ["", f"{text['triage']}:", triage["summary"]]
+        description += ["", "Triage summary:", triage["summary"]]
     if triage.get("questions"):
-        description += ["", f"{text['questions']}:", *(f"- {question}" for question in triage["questions"])]
-    description += ["", f"{text['map']}: {hospital['maps_url']}", "", text["demo"]]
+        description += ["", "Questions for the doctor:", *(f"- {question}" for question in triage["questions"])]
+    description += ["", f"Map: {hospital['maps_url']}", "", DEMO_NOTE]
 
     starts_at = appointment["starts_at"]
     invitation = bool(attendee and organizer)
@@ -73,7 +51,7 @@ def appointment_invitation(appointment: dict, attendee: str | None = None, organ
         f"DTSTAMP:{_utc(datetime.now(timezone.utc))}",
         f"DTSTART:{_utc(starts_at)}",
         f"DTEND:{_utc(starts_at + SLOT)}",
-        f"SUMMARY:{_escape(text['title'].format(doctor=doctor['display_name']))}",
+        f"SUMMARY:{_escape('Appointment: ' + doctor['display_name'])}",
         f"LOCATION:{_escape(hospital['name'] + ', ' + hospital['address'])}",
         f"GEO:{hospital['latitude']};{hospital['longitude']}",
         f"DESCRIPTION:{_escape(chr(10).join(description))}",
@@ -89,7 +67,7 @@ def appointment_invitation(appointment: dict, attendee: str | None = None, organ
     lines += [
         "BEGIN:VALARM",  # reminder one hour before
         "ACTION:DISPLAY",
-        f"DESCRIPTION:{_escape(text['title'].format(doctor=doctor['display_name']))}",
+        f"DESCRIPTION:{_escape('Appointment: ' + doctor['display_name'])}",
         "TRIGGER:-PT1H",
         "END:VALARM",
         "END:VEVENT",

@@ -214,6 +214,55 @@ def test_guardrails_reject_before_calling_the_llm(client, new_user, fake_llm, qu
     assert fake_llm == []
 
 
+def test_only_english_is_accepted(client, new_user, fake_llm):
+    headers = new_user()
+    assert client.post("/api/v1/consultations", json={"question": "What is asthma?", "language": "tr"}, headers=headers).status_code == 422
+    turkish = client.post("/api/v1/consultations", json={"question": "Zatürre nasıl tedavi edilir?"}, headers=headers)
+    assert turkish.status_code == 422 and "in English" in turkish.json()["detail"]
+    assert fake_llm == []
+
+
+PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(32)).decode()
+
+
+def test_question_with_an_image(client, new_user, monkeypatch):
+    """Only X-rays and skin photos pass the image gate; the image goes to the LLM and is not stored."""
+    verdicts, prompts = ["xray", "other", "It is a cat, but let me help anyway", "skin"], []
+
+    def chat(messages, transport=None, **options):
+        prompts.append(messages)
+        gate = messages[0]["role"] == "user"  # the image gate is a single user message without a system prompt
+        return verdicts.pop(0) if gate else FAKE_ANSWER
+
+    monkeypatch.setattr("app.services.llm.chat", chat)
+    alice = new_user()
+    # "What is this?" alone would be out of scope; with an image the picture is the medical context
+    created = client.post("/api/v1/consultations", json={"question": "What is this?", "image": PNG}, headers=alice)
+    assert created.status_code == 201
+    question, answer = created.json()["messages"]
+    assert question["safety"] == {"image": {"kind": "xray"}} and answer["safety"]["image"] == {"kind": "xray"}
+    assert question["content"] == "What is this?" and "base64" not in json.dumps(created.json())  # not stored, not echoed
+    gate, generation = prompts
+    assert gate[0]["content"][1] == {"type": "image_url", "image_url": {"url": PNG}}
+    text, image = generation[-1]["content"]
+    assert "ATTACHED_IMAGE" in text["text"] and "X-ray image" in text["text"] and image["image_url"]["url"] == PNG
+
+    url = f"/api/v1/consultations/{created.json()['id']}"
+    for _ in range(2):  # a clear "other", and a chatty reply that is not one of the two words: both rejected
+        rejected = client.post(f"{url}/messages", json={"question": "And this one?", "image": PNG}, headers=alice)
+        assert rejected.status_code == 422 and rejected.json()["safety"] == {"image": {"kind": "other"}}
+    assert len(client.get(url, headers=alice).json()["messages"]) == 2  # nothing stored for rejected images
+    follow_up = client.post(f"{url}/messages", json={"question": "And this rash?", "image": PNG}, headers=alice)
+    assert follow_up.status_code == 201 and follow_up.json()[0]["safety"] == {"image": {"kind": "skin"}}
+
+    # files that are not really JPEG, PNG or WebP never reach the LLM
+    calls = len(prompts)
+    for bad in ("data:image/jpeg;base64," + PNG.split(",")[1], "data:image/gif;base64,R0lGODlhAQABAAAAACw=", "data:image/png;base64,@@@", "cat.png"):
+        response = client.post("/api/v1/consultations", json={"question": "What is this?", "image": bad}, headers=alice)
+        assert response.status_code == 422 and response.json()["safety"] == {"image": {"kind": "invalid"}}
+    assert len(prompts) == calls
+
+
 def test_llm_failure_returns_bad_gateway_and_persists_nothing(client, new_user, monkeypatch):
     def broken_llm(messages, transport=None, **options):
         raise UpstreamError(502, "LLM service is unreachable")
@@ -329,7 +378,7 @@ def test_referral_doctors_and_appointment(client, patient, stranger, outbox, mon
     assert {d["specialty"] for d in doctors} == set(referral["specialties"])
     assert {d["title"] for d in doctors} == {"professor", "specialist", "surgeon", "general_practitioner"}
     professors = client.get("/api/v1/doctors", params={"title": "professor"}).json()
-    assert professors and all(d["display_name"].startswith("Prof. Dr. ") for d in professors)
+    assert professors and all(d["display_name"].startswith("Prof. ") for d in professors)
     # every card has a portrait that this API serves itself (the page's CSP allows no other image host)
     everyone = client.get("/api/v1/doctors").json()
     assert everyone and all(client.get(d["photo_url"]).headers["content-type"] == "image/jpeg" for d in everyone)

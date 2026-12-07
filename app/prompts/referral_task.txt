@@ -5,4 +5,4 @@ TASK: Prepare the patient in CONSULTATION for a doctor's appointment. Reply with
 - "reason": one sentence explaining why this clinic fits.
 - "summary": a triage summary for the doctor in 60 to 120 words: the main complaint, the details the patient mentioned, what CloudMed explained so far and what is still unknown. Do not state a diagnosis and do not invent symptoms.
 - "questions": 4 to 6 short questions the patient could ask the doctor at the appointment.
-- Write "reason", "summary" and "questions" in RESPONSE_LANGUAGE. Keep the JSON keys and the "specialty" and "urgency" values in English exactly as listed.
+- Write "reason", "summary" and "questions" in English. Keep the JSON keys and the "specialty" and "urgency" values exactly as listed.

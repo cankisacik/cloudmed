@@ -10,7 +10,8 @@ OpenRouter, which speaks the OpenAI-compatible REST protocol:
 
 and reads `choices[0].message.content` from the JSON response. URL, model and
 key come from LLM_API_URL / LLM_MODEL / LLM_API_KEY, so any OpenAI-compatible
-provider works without code changes.
+provider works without code changes. A message may carry an image as an
+`image_url` content part (the model accepts vision input), see app/services/assistant.py.
 
 Qwen3.8 Flash costs about USD 0.0001 per answer (365 input + ~120 output tokens);
 max_tokens caps the cost of a single call. If a model returns inline

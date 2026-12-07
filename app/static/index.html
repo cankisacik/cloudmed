@@ -13,7 +13,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#e6f2ff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#07111f" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="CloudMed answers health questions with evidence from a curated medical knowledge base, in English or Turkish.">
+  <meta name="description" content="CloudMed answers health questions with evidence from a curated medical knowledge base and can assess an X-ray or a photo of a skin problem.">
   <title>CloudMed — evidence-grounded medical answers</title>
   <link rel="icon" href="/static/logo.png" type="image/png">
   <link rel="stylesheet" href="/static/style.css">
@@ -43,6 +43,7 @@
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 18.5V5.5A1.5 1.5 0 0 1 6.5 4H19v13H6.5A1.5 1.5 0 0 0 5 18.5zm0 0A1.5 1.5 0 0 0 6.5 20H19"/><path d="M9 8.5h6"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.3 10.5V8a3.7 3.7 0 0 1 7.4 0v2.5"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5s1.2-6 3.6-8.5z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.6-4.4 3.4 3 2.6-2.3 4.4 3.9"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m11 3.5 1.6 4.4L17 9.5l-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6z"/><path d="m18 14.5.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.3 4.8 3.2 17.3A2 2 0 0 0 4.9 20.3h14.2a2 2 0 0 0 1.7-3L13.7 4.8a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17.1v.2"/></symbol>
@@ -104,8 +105,8 @@
     <main>
       <section class="hero">
         <p class="eyebrow glass"><svg class="icon"><use href="#i-sparkles"/></svg>Evidence-grounded medical answers</p>
-        <h1 class="display">Health questions, <span class="accent">answered with evidence.</span></h1>
-        <p class="lede">CloudMed searches a curated medical knowledge base, cites every source it uses and answers in English or Turkish. Privately.</p>
+        <h1 id="hero-title" class="display"><span id="hero-plain">Health questions, </span><span id="hero-accent" class="accent">answered with evidence.</span></h1>
+        <p class="lede">CloudMed searches a curated medical knowledge base, cites every source it uses and can look at an X-ray or a skin photo. Privately.</p>
 
         <form id="hero-form" class="composer composer-hero glass" aria-label="Ask CloudMed">
           <textarea id="hero-question" rows="1" maxlength="2000" placeholder="Ask anything about your health…" aria-label="Your question"></textarea>
@@ -115,9 +116,9 @@
           <button class="chip" type="button" data-hero-prompt="What are the symptoms of pleural effusion?">Symptoms of pleural effusion</button>
           <button class="chip" type="button" data-hero-prompt="How is pneumonia treated?">How is pneumonia treated?</button>
           <button class="chip" type="button" data-hero-prompt="What does cardiomegaly mean?">What is cardiomegaly?</button>
-          <button class="chip" type="button" data-hero-prompt="Zatürre nasıl tedavi edilir?">Zatürre nasıl tedavi edilir?</button>
+          <button class="chip" type="button" data-hero-prompt="What causes a pneumothorax?">What causes a pneumothorax?</button>
         </div>
-        <p class="trust"><span>Free</span><span>No e-mail needed</span><span>English &amp; Türkçe</span><span>Private by design</span></p>
+        <p class="trust"><span>Free</span><span>No e-mail needed</span><span>X-ray &amp; skin photos</span><span>Private by design</span></p>
 
         <figure class="showcase" aria-label="Preview of a CloudMed consultation">
           <div class="window glass">
@@ -132,7 +133,7 @@
                 <span class="mock-item active">Fluid around the lungs</span>
                 <span class="mock-item">Ibuprofen and asthma</span>
                 <span class="mock-label">Yesterday</span>
-                <span class="mock-item">Zatürre tedavisi</span>
+                <span class="mock-item">Pneumonia treatment</span>
                 <span class="mock-item">Reading a chest X-ray report</span>
               </div>
               <div class="mock-chat">
@@ -181,9 +182,9 @@
             <p>Your consultations are visible only to you. Not even administrators can read them.</p>
           </article>
           <article class="tile glass">
-            <span class="app-icon teal"><svg class="icon"><use href="#i-globe"/></svg></span>
-            <h3>English &amp; Türkçe</h3>
-            <p>Ask in the language you think in, and get the answer in the same language.</p>
+            <span class="app-icon teal"><svg class="icon"><use href="#i-image"/></svg></span>
+            <h3>X-ray &amp; skin photos</h3>
+            <p>Attach an X-ray or a photo of a skin problem and get a plain-language assessment. Other images are not accepted.</p>
           </article>
         </div>
       </section>
@@ -343,7 +344,6 @@
       <header class="chat-bar glass">
         <button id="sidebar-open" class="icon-btn" type="button" aria-label="Show sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
         <h1 id="chat-title" class="chat-title">New consultation</h1>
-        <span id="chat-lang" class="pill" hidden></span>
         <button id="bar-doctor" class="btn btn-ghost btn-sm bar-action" type="button" hidden><svg class="icon"><use href="#i-stethoscope"/></svg><span>Find a doctor</span></button>
         <button id="bar-drugs" class="icon-btn" type="button" aria-label="Drug facts" title="Drug facts"><svg class="icon"><use href="#i-pill"/></svg></button>
       </header>
@@ -366,9 +366,9 @@
               <span class="app-icon mini red"><svg class="icon"><use href="#i-heart"/></svg></span>
               <span class="suggestion-text"><strong>Explain a finding</strong><span>cardiomegaly on a chest X-ray</span></span>
             </button>
-            <button class="suggestion glass" type="button" data-prompt="Zatürre nasıl tedavi edilir?">
-              <span class="app-icon mini indigo"><svg class="icon"><use href="#i-globe"/></svg></span>
-              <span class="suggestion-text"><strong>Türkçe sor</strong><span>Zatürre nasıl tedavi edilir?</span></span>
+            <button class="suggestion glass" type="button" data-attach>
+              <span class="app-icon mini indigo"><svg class="icon"><use href="#i-image"/></svg></span>
+              <span class="suggestion-text"><strong>Assess an image</strong><span>an X-ray or a skin photo</span></span>
             </button>
           </div>
         </section>
@@ -376,15 +376,16 @@
       </div>
 
       <form id="composer" class="composer composer-dock glass" aria-label="Ask CloudMed">
-        <div id="lang-switch" class="segmented segmented-sm" role="radiogroup" aria-label="Answer language">
-          <input type="radio" name="language" id="lang-en" value="en" checked><label for="lang-en">EN</label>
-          <input type="radio" name="language" id="lang-tr" value="tr"><label for="lang-tr">TR</label>
-          <span class="thumb" aria-hidden="true"></span>
-        </div>
+        <button id="attach" class="icon-btn attach" type="button" aria-label="Attach an X-ray or a skin photo" title="Attach an X-ray or a skin photo"><svg class="icon"><use href="#i-image"/></svg></button>
+        <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <span id="attachment" class="attachment" hidden>
+          <img id="attachment-preview" alt="Attached image" width="44" height="44">
+          <button id="attachment-remove" class="attachment-remove" type="button" aria-label="Remove the image"><svg class="icon"><use href="#i-close"/></svg></button>
+        </span>
         <textarea id="question" rows="1" maxlength="2000" placeholder="Ask CloudMed about your health…" aria-label="Your question"></textarea>
         <button id="send" class="send" type="submit" aria-label="Send" disabled><svg class="icon"><use href="#i-arrow-up"/></svg></button>
       </form>
-      <p class="fineprint chat-fineprint">CloudMed can make mistakes and is not for emergencies. In an emergency, call 112.</p>
+      <p class="fineprint chat-fineprint">CloudMed can make mistakes and is not for emergencies. In an emergency, call 112. Images go to the AI model and are not stored.</p>
     </main>
   </div>
 

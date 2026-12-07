@@ -20,9 +20,21 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DRUG_RE = /^[A-Za-z0-9][A-Za-z0-9 -]{1,59}$/;
-const TITLES = [["", "All"], ["professor", "Prof. Dr."], ["specialist", "Uzm. Dr."], ["surgeon", "Op. Dr."], ["general_practitioner", "Pratisyen"]];
+const TITLES = [["", "All"], ["professor", "Professor"], ["specialist", "Specialist"], ["surgeon", "Surgeon"], ["general_practitioner", "General practitioner"]];
 const URGENCY = { emergency: "Emergency", urgent: "See a doctor within days", routine: "Routine visit" };
-const TURKISH_RE = /[çğıöşüÇĞİÖŞÜ]/;
+const IMAGE_TYPES = /^image\/(jpeg|png|webp)$/;
+const IMAGE_MAX_SIDE = 1568;  // longest side sent to the model: enough detail for an X-ray, yet a small upload
+const IMAGE_QUESTION = "What does this image show?";  // asked when an image is sent without text
+const IMAGE_LABELS = { xray: "X-ray image", skin: "Skin photo" };
+// Landing headline, typed out on load: [plain part, highlighted part]. A different one after every reload.
+const SLOGANS = [
+  ["Health questions, ", "answered with evidence."],
+  ["Understand your health, ", "one clear answer at a time."],
+  ["Your symptoms, ", "explained in plain words."],
+  ["Medical answers ", "you can trace to a source."],
+  ["From question to doctor, ", "in one conversation."],
+  ["An X-ray or a rash? ", "Ask with a photo."],
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,7 +53,7 @@ const state = {
   busy: false,            // a question is waiting for its answer
   ticket: 0,              // bumped on navigation, so a late answer never lands in the wrong thread
   filter: "",             // sidebar search text
-  langTouched: false,     // the user picked the answer language by hand
+  attachment: null,       // the image waiting in the composer, as a JPEG data URL
   providers: null,        // sign-in options of this server (from /api/v1/auth/providers)
   pending: null,          // {username, password, email} of an account that still has to enter its e-mail code
   referral: null,         // the doctor sheet: {key, data, doctors, title, steps}
@@ -112,7 +124,6 @@ function renderMarkdown(text) {
 
 const truncate = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const guessLanguage = (text) => (TURKISH_RE.test(text) ? "tr" : "en");
 const isPhoneLayout = () => window.matchMedia("(max-width: 900px)").matches;
 
 /** "Today", "Yesterday", … like the history lists of other chat apps. */
@@ -225,6 +236,48 @@ function showLanding() {
   const fromOtherView = $("view-landing").hidden;
   showView("view-landing", "CloudMed — evidence-grounded medical answers");
   if (fromOtherView) window.scrollTo(0, 0);
+  typeSlogan();
+}
+
+/** Type the landing headline once per page load, as if on a keyboard; every reload shows another slogan. */
+function typeSlogan() {
+  if (typeSlogan.done) return;
+  typeSlogan.done = true;
+  let last = -1;
+  try { last = Number(localStorage.getItem("cloudmed.slogan") ?? -1); } catch { /* no storage: a random one */ }
+  if (!Number.isInteger(last) || last >= SLOGANS.length) last = -1;  // a stale or damaged value
+  // any slogan except the previous one
+  const index = (last + 1 + Math.floor(Math.random() * (SLOGANS.length - 1)) + SLOGANS.length) % SLOGANS.length;
+  try { localStorage.setItem("cloudmed.slogan", String(index)); } catch { /* not stored */ }
+  const title = $("hero-title");
+  const parts = [[$("hero-plain"), SLOGANS[index][0]], [$("hero-accent"), SLOGANS[index][1]]];
+  const show = (count) => {
+    let left = count;
+    for (const [node, text] of parts) {
+      node.textContent = text.slice(0, left);
+      node.classList.toggle("caret", left > 0 && left <= text.length);  // the caret sits in the part being typed
+      left = Math.max(0, left - text.length);
+    }
+  };
+  const total = parts[0][1].length + parts[1][1].length;
+  title.setAttribute("aria-label", SLOGANS[index].join(""));  // screen readers get the sentence, not single letters
+  for (const [node] of parts) node.setAttribute("aria-hidden", "true");
+  show(total);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const [node] of parts) node.classList.remove("caret");
+    return;
+  }
+  title.style.minHeight = `${title.offsetHeight}px`;  // reserve the final height so the page below does not jump
+  let typed = 0;
+  show(0);
+  parts[0][0].classList.add("caret");
+  const tick = () => {
+    typed += 1;
+    show(typed);
+    if (typed < total) setTimeout(tick, 34 + Math.random() * 60);  // uneven, like real typing
+    else title.style.minHeight = "";
+  };
+  setTimeout(tick, 500);
 }
 
 /** The landing composer: keep the question and continue in the app (or sign up first). */
@@ -445,7 +498,6 @@ async function showApp(id) {
     const pending = store.get("pendingPrompt");
     if (pending) {
       store.remove("pendingPrompt");
-      setLanguage(guessLanguage(pending));
       send(pending);
     }
   } else if (!state.current || state.current.id !== id) {
@@ -506,11 +558,8 @@ function newConsultation() {
   state.ticket += 1;
   state.current = null;
   state.busy = false;
-  state.langTouched = false;
   $("chat-title").textContent = "New consultation";
-  $("chat-lang").hidden = true;
   $("bar-doctor").hidden = true;
-  $("lang-switch").hidden = false;
   $("messages").replaceChildren();
   $("empty").hidden = false;
   $("greeting").textContent = greeting();
@@ -521,10 +570,7 @@ function newConsultation() {
 
 function showConsultationHeader(c) {
   $("chat-title").textContent = c.title;
-  $("chat-lang").textContent = c.language === "tr" ? "Türkçe" : "English";
-  $("chat-lang").hidden = false;
   $("bar-doctor").hidden = false;
-  $("lang-switch").hidden = true;
 }
 
 async function openConsultation(id) {
@@ -546,36 +592,35 @@ async function openConsultation(id) {
   }
 }
 
-/** Ask a question: a new consultation (POST /consultations) or a follow-up (POST /consultations/{id}/messages). */
-async function send(text) {
-  const question = text.trim();
+/** Ask a question, optionally about an attached image: a new consultation (POST /consultations) or a follow-up (POST /consultations/{id}/messages). */
+async function send(text, image = state.attachment) {
+  const question = text.trim() || (image ? IMAGE_QUESTION : "");
   if (!question || state.busy) return;
   if (question.length < 3) { toast("Please ask a slightly longer question.", "error"); return; }
   const ticket = state.ticket;
-  const language = state.current ? state.current.language : selectedLanguage();
   state.busy = true;
   $("empty").hidden = true;
-  const userNode = renderMessage({ role: "user", content: question });
-  const pending = typingIndicator();
+  const userNode = renderMessage({ role: "user", content: question, image });
+  const pending = typingIndicator(Boolean(image));
   $("messages").append(userNode, pending);
   setComposer("");
   scrollToEnd();
   try {
     if (!state.current) {
-      const c = await api("/api/v1/consultations", { method: "POST", json: { question, language } });
+      const c = await api("/api/v1/consultations", { method: "POST", json: { question, image: image || undefined } });
       if (ticket !== state.ticket) return loadHistory();
       state.current = c;
       history.replaceState(null, "", `#/chat/${c.id}`);  // no hashchange: the thread is already on screen
       showConsultationHeader(c);
       pending.replaceWith(renderMessage(c.messages[1]));
     } else {
-      const exchange = await api(`/api/v1/consultations/${state.current.id}/messages`, { method: "POST", json: { question } });
+      const exchange = await api(`/api/v1/consultations/${state.current.id}/messages`, { method: "POST", json: { question, image: image || undefined } });
       if (ticket !== state.ticket) return loadHistory();
       pending.replaceWith(renderMessage(exchange[1]));
     }
     loadHistory();
   } catch (error) {
-    if (ticket === state.ticket) pending.replaceWith(problemNotice(error, question, userNode));
+    if (ticket === state.ticket) pending.replaceWith(problemNotice(error, question, userNode, image));
   } finally {
     if (ticket === state.ticket) {
       state.busy = false;
@@ -588,7 +633,13 @@ async function send(text) {
 
 function renderMessage(m) {
   if (m.role === "user") {
-    return el("div", { class: "msg msg-user" }, [el("div", { class: "bubble" }, [m.content])]);
+    // the picture itself exists only while it is being sent; afterwards the stored verdict gives a label
+    const kind = m.safety && m.safety.image && m.safety.image.kind;
+    return el("div", { class: "msg msg-user" }, [
+      m.image ? el("img", { class: "bubble-image", src: m.image, alt: "Attached image" })
+        : kind ? el("span", { class: "pill image-pill" }, [icon("i-image"), IMAGE_LABELS[kind] || "Image"]) : null,
+      el("div", { class: "bubble" }, [m.content]),
+    ]);
   }
   const body = el("div", { class: "md" });
   body.innerHTML = renderMarkdown(m.content);  // escaped inside renderMarkdown
@@ -615,8 +666,8 @@ function renderMessage(m) {
   ]);
 }
 
-function typingIndicator() {
-  const label = el("span", {}, ["Checking the knowledge base…"]);
+function typingIndicator(withImage = false) {
+  const label = el("span", {}, [withImage ? "Looking at your image…" : "Checking the knowledge base…"]);
   const node = el("article", { class: "msg msg-ai" }, [
     icon("logo", "avatar"),
     el("div", { class: "card typing" }, [el("span", { class: "dots", "aria-hidden": "true" }, [el("i"), el("i"), el("i")]), label]),
@@ -626,10 +677,11 @@ function typingIndicator() {
 }
 
 /** A failed question: guardrail rejections (422) can be edited, service errors retried. */
-function problemNotice(error, question, userNode) {
+function problemNotice(error, question, userNode, image = null) {
   const labels = (error.body && error.body.safety && error.body.safety.input && error.body.safety.input.labels) || [];
   const rejected = error.status === 422;
   const title = !rejected ? "The answer didn't arrive"
+    : error.body && error.body.safety && error.body.safety.image ? "Image not accepted"
     : labels.includes("PROMPT_INJECTION") ? "Blocked for safety"
     : labels.includes("OUT_OF_SCOPE") ? "Outside CloudMed's scope"
     : labels.includes("GREETING") ? "Ask a health question"
@@ -643,8 +695,8 @@ function problemNotice(error, question, userNode) {
       el("strong", {}, [title]),
       el("p", {}, [message]),
       el("div", { class: "notice-actions" }, [rejected
-        ? el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => { node.remove(); userNode.remove(); setComposer(question); focusComposer(); } }, [icon("i-pencil"), "Edit question"])
-        : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => { node.remove(); userNode.remove(); send(question); } }, [icon("i-retry"), "Try again"])]),
+        ? el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => { node.remove(); userNode.remove(); setComposer(question === IMAGE_QUESTION ? "" : question); focusComposer(); } }, [icon("i-pencil"), "Edit question"])
+        : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => { node.remove(); userNode.remove(); send(question, image); } }, [icon("i-retry"), "Try again"])]),
     ]),
   ]);
   return node;
@@ -704,8 +756,41 @@ async function deleteConsultation(c) {
 
 // ------------------------------------------------------------------ composer
 
-function selectedLanguage() { return $("lang-tr").checked ? "tr" : "en"; }
-function setLanguage(language) { $(language === "tr" ? "lang-tr" : "lang-en").checked = true; }
+/** Read a picked file, scale it down and keep it as a JPEG data URL; re-encoding also drops EXIF data such as GPS. */
+function attachImage(file) {
+  if (!file) return;
+  if (!IMAGE_TYPES.test(file.type)) { toast("Please choose a JPEG, PNG or WebP image.", "error"); return; }
+  const unreadable = () => toast("That image could not be read.", "error");
+  const reader = new FileReader();
+  reader.onerror = unreadable;
+  reader.onload = () => {
+    const picture = new Image();
+    picture.onerror = unreadable;
+    picture.onload = () => {
+      const scale = Math.min(1, IMAGE_MAX_SIDE / Math.max(picture.naturalWidth, picture.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.naturalWidth * scale);
+      canvas.height = Math.round(picture.naturalHeight * scale);
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";  // transparent areas of a PNG would turn black in a JPEG
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      setAttachment(canvas.toDataURL("image/jpeg", 0.85));
+      focusComposer();
+    };
+    picture.src = reader.result;  // a data: URL, allowed by the page's CSP (img-src 'self' data:)
+  };
+  reader.readAsDataURL(file);
+}
+
+function setAttachment(image) {
+  state.attachment = image || null;
+  $("attachment").hidden = !image;
+  if (image) $("attachment-preview").src = image;
+  else $("attachment-preview").removeAttribute("src");
+  $("image-input").value = "";  // so picking the same file again fires "change"
+  updateSendButton();
+}
 
 function autosize(textarea) {
   textarea.style.height = "auto";  // CSSOM, allowed by the page's CSP (no inline style attribute)
@@ -713,13 +798,14 @@ function autosize(textarea) {
 }
 
 function updateSendButton() {
-  $("send").disabled = state.busy || !$("question").value.trim();
+  $("send").disabled = state.busy || (!$("question").value.trim() && !state.attachment);
 }
 
+/** Fill the composer; the attached image is dropped (it was sent, or the view changed). */
 function setComposer(text) {
   $("question").value = text;
   autosize($("question"));
-  updateSendButton();
+  setAttachment(null);
 }
 
 function focusComposer() {
@@ -1186,14 +1272,15 @@ function init() {
   $("question").addEventListener("input", () => {
     autosize($("question"));
     updateSendButton();
-    const text = $("question").value;
-    if (!state.current && !state.langTouched && text.trim()) setLanguage(guessLanguage(text));
   });
-  for (const radio of document.querySelectorAll("input[name=language]")) {
-    radio.addEventListener("change", () => { state.langTouched = true; });
+  $("attach").addEventListener("click", () => $("image-input").click());
+  $("image-input").addEventListener("change", () => attachImage($("image-input").files[0]));
+  $("attachment-remove").addEventListener("click", () => { setAttachment(null); focusComposer(); });
+  for (const card of document.querySelectorAll("[data-attach]")) {
+    card.addEventListener("click", () => $("image-input").click());
   }
   for (const card of document.querySelectorAll("[data-prompt]")) {
-    card.addEventListener("click", () => { setLanguage(guessLanguage(card.dataset.prompt)); send(card.dataset.prompt); });
+    card.addEventListener("click", () => send(card.dataset.prompt));
   }
   $("thread").addEventListener("click", (event) => {
     const cite = event.target.closest("button.cite");

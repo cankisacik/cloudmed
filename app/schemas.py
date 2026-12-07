@@ -15,7 +15,7 @@ from pydantic import AwareDatetime, BaseModel, Field, computed_field
 from app.services.directory import specialty_name
 
 T = TypeVar("T")
-Language = Literal["en", "tr"]
+Language = Literal["en"]  # questions and answers are English only
 Role = Literal["user", "admin"]
 
 # Shared descriptions of error responses, shown per endpoint in the Swagger UI.
@@ -98,14 +98,23 @@ class Token(BaseModel):
 
 
 # ----------------------------------------------------------- consultations
+MAX_IMAGE_CHARS = 6_000_000  # a 4 MB image as base64 plus the data-URL header
+IMAGE_DESCRIPTION = (
+    "Optional image to assess, as a data URL (`data:image/jpeg;base64,...`; JPEG, PNG or WebP, at most 4 MB). "
+    "Only X-rays and photos of skin problems are accepted; the image is sent to the LLM and not stored."
+)
+
+
 class ConsultationCreate(BaseModel):
     question: str = Field(min_length=3, max_length=2000, examples=["What are the symptoms of pleural effusion?"])
-    language: Language = Field(default="en", description="Answer language: en or tr")
+    language: Language = Field(default="en", description="Only English (en) is supported")
     title: str | None = Field(default=None, min_length=1, max_length=200, description="Defaults to the question")
+    image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS, description=IMAGE_DESCRIPTION, examples=[None])
 
 
 class FollowUpCreate(BaseModel):
     question: str = Field(min_length=3, max_length=2000, examples=["How is it treated?"])
+    image: str | None = Field(default=None, max_length=MAX_IMAGE_CHARS, description=IMAGE_DESCRIPTION, examples=[None])
 
 
 class ConsultationUpdate(BaseModel):
@@ -117,14 +126,14 @@ class MessageOut(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     sources: list[int] = Field(default_factory=list, description="Knowledge-base entry ids given to the LLM as evidence")
-    safety: dict | None = Field(default=None, description="Guardrail verdicts for the question and the answer")
+    safety: dict | None = Field(default=None, description="Guardrail verdicts for the question and the answer; `image.kind` is xray or skin if an image was assessed")
     created_at: datetime
 
 
 class ConsultationSummary(BaseModel):
     id: int
     title: str
-    language: Language
+    language: str
     message_count: int
     created_at: datetime
     updated_at: datetime
@@ -133,7 +142,7 @@ class ConsultationSummary(BaseModel):
 class ConsultationOut(BaseModel):
     id: int
     title: str
-    language: Language
+    language: str
     created_at: datetime
     updated_at: datetime
     messages: list[MessageOut]
@@ -196,7 +205,7 @@ class HospitalOut(BaseModel):
 class DoctorSummary(BaseModel):
     id: int
     full_name: str
-    display_name: str = Field(description="Name with the Turkish title: Prof. Dr., Uzm. Dr., Op. Dr. or Dr.")
+    display_name: str = Field(description="Name with the title: Prof. or Dr.")
     title: Title
     specialty: str
     languages: list[str]
@@ -239,7 +248,7 @@ class DoctorSlots(BaseModel):
 
 class ReferralOut(BaseModel):
     specialty: str
-    specialty_name: str = Field(description="Name of the specialty in the consultation language")
+    specialty_name: str = Field(description="Name of the specialty")
     specialties: list[str] = Field(description="Use as ?specialty= filters of GET /api/v1/doctors")
     urgency: Urgency
     reason: str

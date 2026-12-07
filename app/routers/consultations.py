@@ -4,7 +4,7 @@
 A consultation is a question/answer thread with CloudMed, persisted in Cloud SQL
 (the capstone kept chat history only in the browser's sessionStorage).
 
-    POST   /api/v1/consultations                  201 + Location  ask a question -> new consultation
+    POST   /api/v1/consultations                  201 + Location  ask a question (optionally with an image) -> new consultation
     GET    /api/v1/consultations?limit&offset     200             list own consultations
     GET    /api/v1/consultations/{id}             200 / 404       consultation with all messages
     POST   /api/v1/consultations/{id}/messages    201 / 404       follow-up question (uses history)
@@ -50,8 +50,11 @@ INSERT_MESSAGE = """
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ConsultationOut,
              responses=errors(401, 422, 502, 503, 504))
 def create_consultation(body: ConsultationCreate, response: Response, user: UserDep):
-    """Ask CloudMed a question. The question and the generated answer are stored as a new consultation."""
-    answer = assistant.answer_question(body.question, body.language)  # no DB connection held during the LLM call
+    """Ask CloudMed a question, optionally about an X-ray or a photo of a skin problem.
+
+    The question and the generated answer are stored as a new consultation; the image is not stored.
+    """
+    answer = assistant.answer_question(body.question, image=body.image)  # no DB connection held during the LLM call
     with db.transaction(user) as conn:
         consultation = conn.execute(
             "INSERT INTO consultations (user_id, title, language) VALUES (%s, %s, %s) "
@@ -95,7 +98,7 @@ def ask_follow_up(consultation_id: int, body: FollowUpCreate, response: Response
     with db.transaction(user) as conn:
         consultation = _load(conn, consultation_id)
     history = [{"role": m["role"], "content": m["content"]} for m in consultation["messages"]]
-    answer = assistant.answer_question(body.question, consultation["language"], history)
+    answer = assistant.answer_question(body.question, history, body.image)
     with db.transaction(user) as conn:
         exchange = _insert_exchange(conn, consultation_id, body.question, answer)
         conn.execute("UPDATE consultations SET updated_at = now() WHERE id = %s", (consultation_id,))
@@ -139,7 +142,7 @@ def create_referral(consultation_id: int, response: Response, user: UserDep):
     emergency = any(
         ((m["safety"] or {}).get("input") or {}).get("route") == "emergency_triage" for m in consultation["messages"]
     )
-    generated = referral.recommend(consultation["messages"], consultation["language"], emergency)  # no DB connection held
+    generated = referral.recommend(consultation["messages"], emergency)  # no DB connection held
     with db.transaction(user) as conn:
         conn.execute("UPDATE consultations SET referral = %s WHERE id = %s", (Jsonb(generated), consultation_id))
         result = _referral_out(conn, generated)
@@ -168,7 +171,7 @@ def _referral_out(conn: Connection, stored: dict) -> dict:
     ).fetchone()
     return {
         **stored,
-        "specialty_name": directory.specialty_name(stored["specialty"], stored["language"]),
+        "specialty_name": directory.specialty_name(stored["specialty"]),
         "specialties": directory.referral_specialties(stored["specialty"]),
         "hospital": hospital and hospital["hospital"],
     }
@@ -190,9 +193,10 @@ def _load(conn: Connection, consultation_id: int) -> dict:
 
 
 def _insert_exchange(conn: Connection, consultation_id: int, question: str, answer: assistant.Answer) -> list[dict]:
-    """Store the user's question and CloudMed's answer as two messages."""
+    """Store the user's question and CloudMed's answer as two messages (an image itself is never stored)."""
+    attached = Jsonb({"image": {"kind": answer.image}}) if answer.image else None  # lets the page label the question
     return [
-        conn.execute(INSERT_MESSAGE, (consultation_id, "user", question, [], None)).fetchone(),
+        conn.execute(INSERT_MESSAGE, (consultation_id, "user", question, [], attached)).fetchone(),
         conn.execute(
             INSERT_MESSAGE,
             (consultation_id, "assistant", answer.content, answer.sources, Jsonb(answer.safety)),
