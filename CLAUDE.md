@@ -28,7 +28,7 @@ any of these.
 | `app/errors.py` | domain exceptions → HTTP status codes |
 | `app/routers/` | health, auth (e-mail code, Google sign-in), consultations (+ referral), doctors, appointments, knowledge, drugs, users |
 | `app/services/` | `llm.py` (OpenRouter client), `openfda.py`, `google.py` (OAuth), `mail.py` (SMTP), `assistant.py` (retrieval + answer pipeline), `referral.py`, `directory.py` (doctors, slots), `invite.py` (calendar files) |
-| `app/guard.py`, `app/guard_patterns.json` | prompt-safety guardrails (EN + TR) |
+| `app/guard.py`, `app/guard_patterns.json` | prompt-safety guardrails: questions must be English, injection wording is matched in EN + TR. The image gate (only X-rays and skin photos) is in `app/services/assistant.py` |
 | `app/middleware.py` | security headers, `X-Served-By: <pod name>`, scanner blocking |
 | `app/static/` | web UI: landing, sign-in/sign-up and chat views switched by URL hash (plain JS; strict CSP: no inline scripts or styles; must work in Safari 15) |
 | `app/db_init.py`, `db/schema.sql`, `data/chest-xray.jsonl`, `data/doctors.json` | idempotent schema, roles, grants, RLS policies, seed data (knowledge base; demo doctor directory with portraits in `app/static/doctors/`), admin account |

@@ -42,14 +42,17 @@ CloudMed is an educational project and does not replace professional medical adv
   directory, books a free 30-minute slot and receives a confirmation e-mail with a calendar
   invitation. The directory is demo data: the hospitals are real, the doctors are fictional (their
   portraits are stock photos) and no real appointment is made.
-- **Guardrails:** prompt-injection detection in English and Turkish (also inside base64 text),
+- **Guardrails:** prompt-injection detection (English and Turkish wording, also inside base64 text),
   greetings and non-medical questions are answered without calling the LLM, emergencies are
   flagged, e-mail addresses and ID numbers are removed before text leaves the system, and model
   output containing HTML/JavaScript is rejected.
-- **Languages:** answers in English or Turkish (`"language": "en"` or `"tr"`).
+- **Image assessment:** a question can carry one image. Only X-rays and photos of skin problems are
+  assessed: the vision model first classifies the image and everything else (CT, ECG, documents,
+  ordinary photos, …) is rejected. The image is sent to the LLM with the question and is not stored.
+- **Language:** English only. A question in another language is rejected before it reaches the LLM.
 - **Web interface:** a landing page, sign-in / sign-up and a chat app in one page (`#/`, `#/login`,
   `#/register`, `#/chat/<id>`): history grouped by date with search, rename and delete, citations
-  that open their knowledge-base entry, a drug-facts sheet, a find-a-doctor sheet, light and dark themes, and layouts for
+  that open their knowledge-base entry, a drug-facts sheet, a find-a-doctor sheet, an image attachment in the composer, light and dark themes, and layouts for
   desktop and phone. It only calls the REST API and is served from the same HTTPS address under a
   strict Content-Security-Policy. It honours the "reduce motion" and "reduce transparency" settings.
 - **Elastic deployment:** 1 to 4 identical API pods behind a load balancer, scaled automatically by
@@ -121,6 +124,10 @@ sequenceDiagram
     LB->>API: forward to one ready pod
     API->>DB: load the account and its current role
     API->>API: input guardrails (422 if rejected)
+    opt an image is attached
+        API->>LLM: is it an X-ray, a skin photo or something else?
+        LLM-->>API: one word (422 unless xray or skin)
+    end
     API->>DB: full-text search in knowledge_entries (top 4)
     API->>LLM: system prompt + evidence + question
     LLM-->>API: answer
@@ -159,10 +166,10 @@ logged-in user, **admin** = administrators only.
 | GET | `/api/v1/auth/providers` | public | Which sign-in options this server offers | 200 | |
 | GET | `/api/v1/auth/google/start` | public | Redirect to Google's sign-in page | 307 | 503 |
 | GET | `/api/v1/auth/google/callback` | public | Google redirects back here; ends on the web page with a JWT | 303 | |
-| POST | `/api/v1/consultations` | user | Ask a question, creating a consultation | 201 | 401, 422, 502, 503, 504 |
+| POST | `/api/v1/consultations` | user | Ask a question, optionally with an `image` (X-ray or skin photo), creating a consultation | 201 | 401, 422, 502, 503, 504 |
 | GET | `/api/v1/consultations` | user | List own consultations (`limit`, `offset`) | 200 | 401, 422 |
 | GET | `/api/v1/consultations/{id}` | user | One consultation with all messages | 200 | 401, 404 |
-| POST | `/api/v1/consultations/{id}/messages` | user | Follow-up question (history is sent to the LLM) | 201 | 401, 404, 422, 502, 503, 504 |
+| POST | `/api/v1/consultations/{id}/messages` | user | Follow-up question, optionally with an `image` (history is sent to the LLM) | 201 | 401, 404, 422, 502, 503, 504 |
 | PATCH | `/api/v1/consultations/{id}` | user | Rename | 200 | 401, 404, 422 |
 | DELETE | `/api/v1/consultations/{id}` | user | Delete with its messages | 204 | 401, 404 |
 | POST | `/api/v1/consultations/{id}/referral` | user | The LLM recommends a specialty, urgency, triage summary and questions | 201 | 401, 404, 422, 502, 503, 504 |
@@ -211,7 +218,7 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 
 | Service | Endpoint | Used for |
 |---|---|---|
-| OpenRouter (Qwen3.8 Flash) | `POST https://openrouter.ai/api/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
+| OpenRouter (Qwen3.8 Flash) | `POST https://openrouter.ai/api/v1/chat/completions` | Generating the answer and the referral, classifying and assessing an attached image (vision input). OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
 | openFDA | `GET https://api.fda.gov/drug/label.json` | Drug label data, searched by brand or generic name |
 | Google OAuth 2.0 / OpenID Connect | `POST https://oauth2.googleapis.com/token`, `GET https://openidconnect.googleapis.com/v1/userinfo` | "Continue with Google": the authorization code is exchanged and the profile is read on the server |
 
@@ -222,6 +229,11 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
   `LLM_API_URL` / `LLM_MODEL`, e.g. in a local `.env`), and the key comes from `LLM_API_KEY`. On GKE
   the URL and model ship with the image, so changing them in `app/config.py` and merging to `main`
   deploys the new model; the key lives in Secret Manager (`cloudmed-llm-api-key`).
+- An image is sent as a data URL in the `image` field of the question (JPEG, PNG or WebP, at most 4 MB;
+  the web page scales it down to 1568 pixels first). The API checks the file signature, then asks the
+  model for one word, `xray`, `skin` or `other`, and answers 422 unless it is one of the first two
+  (anything unexpected counts as `other`). Only then is the image sent with the question for the
+  assessment, which describes what is visible and names possibilities, never a diagnosis.
 - No database connection is held while waiting for the LLM.
 - openFDA labels are reduced to a short summary (each section trimmed to 600 characters). The drug
   name is validated (`^[A-Za-z0-9][A-Za-z0-9 -]{1,59}$`) so it cannot change the openFDA query.
@@ -278,7 +290,7 @@ erDiagram
         bigint id PK
         bigint user_id FK
         text title
-        text language "en or tr"
+        text language "en"
         jsonb referral "specialty, urgency, triage summary"
         timestamptz created_at
         timestamptz updated_at
@@ -473,7 +485,7 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 │   ├── middleware.py        security headers, X-Served-By, blocking of scanner requests
 │   ├── static/              web interface (index.html, app.js, style.css, logo.png, doctors/ portraits)
 │   ├── guard.py             prompt-safety guardrails
-│   ├── guard_patterns.json  guardrail patterns (English and Turkish)
+│   ├── guard_patterns.json  guardrail patterns (medical keywords; injection wording in English and Turkish)
 │   ├── prompts/             system and task prompts
 │   ├── routers/             health, auth, consultations, doctors, appointments, knowledge, drugs, users
 │   ├── services/            llm.py (OpenRouter), openfda.py, google.py (OAuth), mail.py (SMTP), assistant.py (answers),
