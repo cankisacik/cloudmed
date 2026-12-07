@@ -26,12 +26,12 @@ any of these.
 | `app/db.py` | psycopg pool (max 5 per pod) and transactions that set `app.user_id` / `app.role` for RLS |
 | `app/security.py` | PBKDF2 hashing, JWT (HS256), auth dependencies |
 | `app/errors.py` | domain exceptions → HTTP status codes |
-| `app/routers/` | health, auth, consultations, knowledge, drugs, users |
-| `app/services/` | `llm.py` (OpenRouter client), `openfda.py`, `assistant.py` (retrieval + answer pipeline) |
+| `app/routers/` | health, auth (e-mail code, Google sign-in), consultations (+ referral), doctors, appointments, knowledge, drugs, users |
+| `app/services/` | `llm.py` (OpenRouter client), `openfda.py`, `google.py` (OAuth), `mail.py` (SMTP), `assistant.py` (retrieval + answer pipeline), `referral.py`, `directory.py` (doctors, slots), `invite.py` (calendar files) |
 | `app/guard.py`, `app/guard_patterns.json` | prompt-safety guardrails (EN + TR) |
 | `app/middleware.py` | security headers, `X-Served-By: <pod name>`, scanner blocking |
 | `app/static/` | web UI: landing, sign-in/sign-up and chat views switched by URL hash (plain JS; strict CSP: no inline scripts or styles; must work in Safari 15) |
-| `app/db_init.py`, `db/schema.sql`, `data/chest-xray.jsonl` | idempotent schema, roles, grants, RLS policies, seed data, admin account |
+| `app/db_init.py`, `db/schema.sql`, `data/chest-xray.jsonl`, `data/doctors.json` | idempotent schema, roles, grants, RLS policies, seed data (knowledge base; demo doctor directory with portraits in `app/static/doctors/`), admin account |
 | `tests/` | unit, API and database-policy tests |
 | `deploy/gke/*.yaml` | Kubernetes manifests (placeholders `__IMAGE__`, `__DB_HOST__`, `__DOMAIN__`) |
 | `deploy/gke_deploy.sh` | creates/updates the whole infrastructure and does a full release |
@@ -101,7 +101,10 @@ Run the app locally: `cp .env.example .env` (fill passwords, `JWT_SECRET`, `LLM_
 - `.env` is **local only** (git-ignored, excluded from the image and Cloud Build). It is never sent
   to the cluster, and no script reads it for deployment. Each developer has their own.
 - Production secrets live in **Secret Manager** (`cloudmed-db-*-password`, `cloudmed-jwt-secret`,
-  `cloudmed-admin-password`, `cloudmed-llm-api-key`). `deploy/gke_sync_secrets.sh` copies them into the
+  `cloudmed-admin-password`, `cloudmed-llm-api-key`, and the optional `cloudmed-smtp-host`,
+  `cloudmed-smtp-username`, `cloudmed-smtp-password`, `cloudmed-google-client-id`,
+  `cloudmed-google-client-secret`: without them e-mail and Google sign-in are off).
+  `deploy/gke_sync_secrets.sh` copies them into the
   Kubernetes Secrets `cloudmed-api-secrets` / `cloudmed-dbinit-secrets`, and the pods get them as
   environment variables (`envFrom`). The containers have no `.env`.
 - CI/CD never handles secrets: the image has none, and the deployer's custom role `cloudmedDeployer`

@@ -29,13 +29,19 @@ CloudMed is an educational project and does not replace professional medical adv
 
 ## Features
 
-- **Accounts:** registration, login with JWT access tokens, two roles (`user`, `admin`).
+- **Accounts:** registration with an e-mail confirmation code, login with JWT access tokens,
+  "Continue with Google" (OAuth 2.0), two roles (`user`, `admin`).
 - **Consultations:** ask a question and get an answer grounded in the knowledge base; ask
   follow-up questions in the same thread; list, rename and delete your consultations.
 - **Knowledge base:** 94 question–answer pairs about chest X-ray findings (CheXpert labels such as
   pleural effusion, pneumothorax, cardiomegaly), full-text searchable; administrators can add,
   replace and delete entries.
 - **Drug lookup:** purpose, indications, warnings and dosage from the openFDA drug label API.
+- **Doctor referral and appointments:** for a consultation the LLM recommends a medical specialty
+  with an urgency level, a triage summary and questions to ask. The patient picks a doctor from the
+  directory, books a free 30-minute slot and receives a confirmation e-mail with a calendar
+  invitation. The directory is demo data: the hospitals are real, the doctors are fictional (their
+  portraits are stock photos) and no real appointment is made.
 - **Guardrails:** prompt-injection detection in English and Turkish (also inside base64 text),
   greetings and non-medical questions are answered without calling the LLM, emergencies are
   flagged, e-mail addresses and ID numbers are removed before text leaves the system, and model
@@ -43,7 +49,7 @@ CloudMed is an educational project and does not replace professional medical adv
 - **Languages:** answers in English or Turkish (`"language": "en"` or `"tr"`).
 - **Web interface:** a landing page, sign-in / sign-up and a chat app in one page (`#/`, `#/login`,
   `#/register`, `#/chat/<id>`): history grouped by date with search, rename and delete, citations
-  that open their knowledge-base entry, a drug-facts sheet, light and dark themes, and layouts for
+  that open their knowledge-base entry, a drug-facts sheet, a find-a-doctor sheet, light and dark themes, and layouts for
   desktop and phone. It only calls the REST API and is served from the same HTTPS address under a
   strict Content-Security-Policy. It honours the "reduce motion" and "reduce transparency" settings.
 - **Elastic deployment:** 1 to 4 identical API pods behind a load balancer, scaled automatically by
@@ -68,6 +74,8 @@ flowchart LR
     end
     llm["OpenRouter API<br/>Qwen3.8 Flash · REST"]
     openfda["openFDA API<br/>drug labels · REST"]
+    google["Google OAuth 2.0<br/>sign-in · REST"]
+    smtp["SMTP server<br/>confirmation codes · invitations"]
     gha["GitHub Actions<br/>CI/CD on push to main"]
 
     client -- "HTTPS" --> lb
@@ -83,6 +91,8 @@ flowchart LR
     ar --> job
     pods -- "POST /api/v1/chat/completions" --> llm
     pods -- "GET /drug/label.json" --> openfda
+    pods -- "POST /token · GET /userinfo" --> google
+    pods -- "STARTTLS" --> smtp
 ```
 
 | Google Cloud service | What it does here |
@@ -123,9 +133,9 @@ sequenceDiagram
 
 | Requirement | How CloudMed covers it | Code |
 |---|---|---|
-| REST API for the application domain, REST-conformant responses | 20 endpoints over 6 resources with `GET`, `POST`, `PUT`, `PATCH`, `DELETE`; status codes 200, 201 with `Location`, 204, 400, 401 with `WWW-Authenticate`, 403, 404, 409, 422, 502, 503, 504; pagination; OpenAPI document generated from the code | `app/routers/`, `app/schemas.py`, `app/errors.py` |
-| External REST services | OpenRouter API serving Qwen3.8 Flash for the answers; openFDA for drug information | `app/services/llm.py`, `app/services/openfda.py` |
-| Cloud database | Cloud SQL for PostgreSQL 16 with four related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
+| REST API for the application domain, REST-conformant responses | 35 endpoints over 8 resources with `GET`, `POST`, `PUT`, `PATCH`, `DELETE`; status codes 200, 201 with `Location`, 202, 204, 400, 401 with `WWW-Authenticate`, 403, 404, 409, 422, 429, 502, 503, 504; pagination; OpenAPI document generated from the code | `app/routers/`, `app/schemas.py`, `app/errors.py` |
+| External REST services | OpenRouter API serving Qwen3.8 Flash for the answers and referrals; openFDA for drug information; Google OAuth 2.0 / OpenID Connect for sign-in | `app/services/llm.py`, `app/services/openfda.py`, `app/services/google.py` |
+| Cloud database | Cloud SQL for PostgreSQL 16 with seven related tables, full-text search and a connection pool | `db/schema.sql`, `app/db.py`, `app/services/assistant.py` |
 | Documentation | Docstrings in every module and function, commented SQL, Kubernetes manifests, Dockerfile and scripts, this README | whole repository |
 | Option 1 | Kubernetes load balancing and autoscaling on GKE: load balancer in front of 1–4 pods, Horizontal Pod Autoscaler, shared Cloud SQL over a private IP, demonstrated with a load test | see [Load balancing and autoscaling](#load-balancing-and-autoscaling-option-1), `deploy/gke/` |
 | Option 2 | All four items: HTTPS, hash-based authentication, user accounts and access management, database secured with role-based policies | see [Security](#security-option-2) |
@@ -141,15 +151,30 @@ logged-in user, **admin** = administrators only.
 | Method | Path | Access | Description | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/health` | public | Service and database status | 200 | 503 |
-| POST | `/api/v1/auth/register` | public | Create an account (role `user`) | 201 | 409, 422 |
-| POST | `/api/v1/auth/login` | public | Username and password (form) → JWT | 200 | 401, 422 |
+| POST | `/api/v1/auth/register` | public | Create an account (role `user`) and e-mail a confirmation code | 201 | 409, 422, 502 |
+| POST | `/api/v1/auth/verify-email` | public | Confirm the e-mail address with the 6-digit code | 200 | 400, 422, 429 |
+| POST | `/api/v1/auth/resend-code` | public | E-mail a new code (at most one per minute) | 202 | 422, 429, 502, 503 |
+| POST | `/api/v1/auth/login` | public | Username or e-mail and password (form) → JWT | 200 | 401, 403, 422 |
 | GET | `/api/v1/auth/me` | user | Current account | 200 | 401 |
+| GET | `/api/v1/auth/providers` | public | Which sign-in options this server offers | 200 | |
+| GET | `/api/v1/auth/google/start` | public | Redirect to Google's sign-in page | 307 | 503 |
+| GET | `/api/v1/auth/google/callback` | public | Google redirects back here; ends on the web page with a JWT | 303 | |
 | POST | `/api/v1/consultations` | user | Ask a question, creating a consultation | 201 | 401, 422, 502, 503, 504 |
 | GET | `/api/v1/consultations` | user | List own consultations (`limit`, `offset`) | 200 | 401, 422 |
 | GET | `/api/v1/consultations/{id}` | user | One consultation with all messages | 200 | 401, 404 |
 | POST | `/api/v1/consultations/{id}/messages` | user | Follow-up question (history is sent to the LLM) | 201 | 401, 404, 422, 502, 503, 504 |
 | PATCH | `/api/v1/consultations/{id}` | user | Rename | 200 | 401, 404, 422 |
 | DELETE | `/api/v1/consultations/{id}` | user | Delete with its messages | 204 | 401, 404 |
+| POST | `/api/v1/consultations/{id}/referral` | user | The LLM recommends a specialty, urgency, triage summary and questions | 201 | 401, 404, 422, 502, 503, 504 |
+| GET | `/api/v1/consultations/{id}/referral` | user | The stored referral | 200 | 401, 404 |
+| GET | `/api/v1/doctors` | public | Doctor directory (`specialty`, `title`, `hospital_id`) | 200 | 422 |
+| GET | `/api/v1/doctors/{id}` | public | One doctor with CV | 200 | 404 |
+| GET | `/api/v1/doctors/{id}/slots` | public | Free 30-minute appointment times of the next 14 days | 200 | 404 |
+| POST | `/api/v1/appointments` | user | Book a free slot; e-mails a confirmation with a calendar invitation | 201 | 401, 404, 409, 422 |
+| GET | `/api/v1/appointments` | user | Own appointments, next first | 200 | 401 |
+| GET | `/api/v1/appointments/{id}` | user | One appointment | 200 | 401, 404 |
+| GET | `/api/v1/appointments/{id}/invite` | user | Calendar file (`text/calendar`) | 200 | 401, 404 |
+| DELETE | `/api/v1/appointments/{id}` | user | Cancel; the slot is free again | 204 | 401, 404 |
 | GET | `/api/v1/knowledge` | public | Search (`q`), filter (`label`), paginate | 200 | 422 |
 | GET | `/api/v1/knowledge/{id}` | public | One entry | 200 | 404 |
 | POST | `/api/v1/knowledge` | admin | Add an entry | 201 | 401, 403, 409, 422 |
@@ -163,12 +188,17 @@ logged-in user, **admin** = administrators only.
 
 Every `201` response carries a `Location` header pointing to the new resource. Errors return
 `{"detail": "..."}`; questions rejected by the guardrails also return the safety verdict. Every
-response carries `X-Served-By: <pod name>`.
+response carries `X-Served-By: <pod name>`. A new password account answers 403 at login until its
+e-mail address is confirmed; a server without a mail service (`SMTP_HOST` unset) confirms accounts
+immediately, and one without a Google OAuth client answers 503 on `/google/start`.
 
 ```bash
 API=https://cloudmed.emrecimen.com
 curl -i -X POST $API/api/v1/auth/register -H 'Content-Type: application/json' \
-     -d '{"username": "alice", "password": "correct-horse-42"}'
+     -d '{"username": "alice", "password": "correct-horse-42", "email": "alice@example.com"}'
+# if the server e-mails confirmation codes, enter the code before logging in:
+curl -X POST $API/api/v1/auth/verify-email -H 'Content-Type: application/json' \
+     -d '{"username": "alice", "code": "123456"}'
 TOKEN=$(curl -s -X POST $API/api/v1/auth/login -d 'username=alice&password=correct-horse-42' \
         | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
 curl -i -X POST $API/api/v1/consultations -H "Authorization: Bearer $TOKEN" \
@@ -183,6 +213,7 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 |---|---|---|
 | OpenRouter (Qwen3.8 Flash) | `POST https://openrouter.ai/api/v1/chat/completions` | Generating the answer. OpenAI-compatible JSON (`model`, `messages`, `max_tokens`), Bearer API key |
 | openFDA | `GET https://api.fda.gov/drug/label.json` | Drug label data, searched by brand or generic name |
+| Google OAuth 2.0 / OpenID Connect | `POST https://oauth2.googleapis.com/token`, `GET https://openidconnect.googleapis.com/v1/userinfo` | "Continue with Google": the authorization code is exchanged and the profile is read on the server |
 
 - Errors from these services are mapped to proper status codes: timeout → 504, failure → 502,
   missing API key → 503. openFDA's "no match" (404) becomes our 404.
@@ -194,6 +225,28 @@ curl "$API/api/v1/drugs?name=ibuprofen&limit=1"
 - No database connection is held while waiting for the LLM.
 - openFDA labels are reduced to a short summary (each section trimmed to 600 characters). The drug
   name is validated (`^[A-Za-z0-9][A-Za-z0-9 -]{1,59}$`) so it cannot change the openFDA query.
+
+- Google sign-in is the authorization-code flow, done entirely on the server (`app/services/google.py`),
+  so the page loads no third-party script and its Content-Security-Policy stays `default-src 'self'`.
+  A random `state` travels to Google and back and must match an HttpOnly cookie. The account is found
+  by Google's user id, else by the Google-verified e-mail address, else it is created. Google only
+  accepts the redirect addresses registered for the OAuth client:
+  `https://cloudmed.emrecimen.com/api/v1/auth/google/callback` and, for local runs, the same path on
+  `http://127.0.0.1:8000` and `http://localhost:8000`.
+- The referral is a second LLM call with its own prompt (`app/prompts/referral_task.txt`); the model
+  may only choose one of the specialty codes of `app/services/directory.py`.
+
+### E-mail
+
+Confirmation codes and appointment confirmations are sent over SMTP (`app/services/mail.py`); Google
+Cloud has no mail service of its own. Any provider works; the team uses a Gmail account with an app
+password (`smtp.gmail.com`, port 587, STARTTLS). The password is never sent over an unencrypted
+connection, the mail server's certificate is verified, and failures become 502/503 like those of the
+other external services. An appointment mail carries the calendar invitation as a `text/calendar`
+part (mail apps show Yes/No buttons) and as an `.ics` attachment. Whether a message lands in the
+inbox or in spam is decided by the sender's domain: use a provider that signs the mail (DKIM) for
+the `MAIL_FROM` domain. Without `SMTP_HOST` no mail is sent: new accounts need no code and a booking
+is confirmed on screen only.
 
 ## Database (Cloud SQL)
 
@@ -207,11 +260,18 @@ port 5432. The instance accepts encrypted connections only, and the pods require
 erDiagram
     users ||--o{ consultations : owns
     consultations ||--o{ messages : contains
+    users ||--o{ appointments : books
+    hospitals ||--o{ doctors : employs
+    doctors ||--o{ appointments : receives
+    consultations |o--o{ appointments : "referred from"
     users {
         bigint id PK
         text username UK
         text password_hash "PBKDF2, never plaintext"
         text role "user or admin"
+        text email UK "confirmed with a 6-digit code"
+        timestamptz email_verified_at
+        text google_sub UK "Google account id"
         timestamptz created_at
     }
     consultations {
@@ -219,6 +279,7 @@ erDiagram
         bigint user_id FK
         text title
         text language "en or tr"
+        jsonb referral "specialty, urgency, triage summary"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -239,6 +300,37 @@ erDiagram
         text source
         tsvector search "generated, GIN index"
     }
+    hospitals {
+        bigint id PK
+        text code UK
+        text name
+        text city
+        text address
+        float latitude
+        float longitude
+    }
+    doctors {
+        bigint id PK
+        text code UK
+        bigint hospital_id FK
+        text full_name
+        text title "professor, specialist, surgeon, general_practitioner"
+        text specialty
+        jsonb education
+        jsonb experience
+        smallint_array weekdays "clinic days"
+        time day_start
+        time day_end
+    }
+    appointments {
+        bigint id PK
+        bigint user_id FK
+        bigint doctor_id FK
+        bigint consultation_id FK
+        timestamptz starts_at "unique per doctor"
+        jsonb triage "copy of the referral"
+        timestamptz created_at
+    }
 ```
 
 - **Retrieval:** `knowledge_entries.search` is a generated `tsvector` column with a GIN index. The
@@ -246,8 +338,11 @@ erDiagram
   entries are sent to the LLM, which cites them as `[KB#id]`. Their ids are stored in `messages.sources`.
 - **Initialisation:** `app/db_init.py`, run as the Kubernetes Job `cloudmed-db-init` on every
   deployment, applies `db/schema.sql`, sets the role passwords from Secret Manager, loads
-  `data/chest-xray.jsonl` and creates the administrator account. Running it again changes nothing
+  `data/chest-xray.jsonl` and the doctor directory (`data/doctors.json`) and creates the administrator account. Running it again changes nothing
   that is already in place.
+- **Appointments:** free times are derived from a doctor's clinic days and hours on request; only
+  booked slots are rows, and `UNIQUE (doctor_id, starts_at)` makes a double booking fail in the
+  database itself (→ 409).
 - **Connections:** one psycopg pool per pod (at most 5 connections; 4 pods × 5 = 20 stay under the
   `db-f1-micro` limit, which is why the autoscaler stops at 4). If the database is unreachable the
   API answers 503 instead of hanging, and the pod is taken out of the load balancer until it is ready again.
@@ -313,7 +408,9 @@ the signing key is kept in Secret Manager. Modified, expired or unsigned tokens 
 **3. User accounts and access management.** Registration always creates a `user`; only an
 administrator can change roles, and administrators cannot change their own role or delete
 themselves. The account is read from the database on every request, so role changes and deletions
-apply immediately. Missing or invalid token → 401, admin-only operation → 403, someone else's
+apply immediately. A password account must confirm its e-mail address with a 6-digit code (valid
+for 15 minutes, stored only as an HMAC, locked after five wrong guesses → 429) and gets 403 at
+login until then; a Google account is already verified by Google. Missing or invalid token → 401, admin-only operation → 403, someone else's
 consultation → 404 (its existence is not revealed). Consultations are private: not even
 administrators can read them.
 
@@ -323,24 +420,26 @@ administrators can read them.
 |---|---|---|
 | `postgres` | owns the schema; used only by the initialisation job | never given to the API |
 | `cloudmed_app` (used by the API) | `SELECT`, `INSERT`, `DELETE` on its tables, `UPDATE` only on listed columns, the login functions | reading `users.password_hash`, any `CREATE`/`ALTER`/`DROP`/`TRUNCATE`, changing or deleting messages |
-| `cloudmed_readonly` (reporting) | the knowledge base and consultation metadata (`id`, `user_id`, `language`, timestamps) | message text, titles, usernames, password hashes, any write |
+| `cloudmed_readonly` (reporting) | the knowledge base, the doctor directory, consultation metadata (`id`, `user_id`, `language`, timestamps) and appointment metadata (`id`, `doctor_id`, times) | message text, titles, usernames, password hashes, who booked an appointment and its triage text, any write |
 
-Row-level security is enabled on all four tables. For each request the API writes the
+Row-level security is enabled on all seven tables. For each request the API writes the
 authenticated user into transaction-local settings (`app.user_id`, `app.role`, see `app/db.py`),
 and the policies use them:
 
 | Policy | Rule |
 |---|---|
 | `consultations_owner`, `messages_owner` | only the owner can see or write the rows |
+| `appointments_owner` | only the patient can see, book or cancel; a booking may only refer to the patient's own consultation |
+| `hospitals_read`, `doctors_read` | everyone can read the directory; no role has a write grant |
 | `users_select`, `users_update`, `users_delete` | users see their own account; administrators manage all accounts |
 | `knowledge_read`, `knowledge_admin_*` | everyone can read; only administrators can write |
 
 Login and registration use `SECURITY DEFINER` functions (`auth_get_user`, `auth_get_user_by_id`,
-`auth_register_user`) with a fixed `search_path`, so the API role never reads password hashes directly
+`auth_register_user`, `auth_find_login`, `auth_set_email_code`, `auth_confirm_email`, `auth_google_login`) with a fixed `search_path`, so the API role never reads password hashes directly
 and cannot create administrator accounts.
 
 On Google Cloud, the secrets are split into two Kubernetes Secrets: the API pods receive only the
-`cloudmed_app` password, the JWT key and the OpenRouter key; the database root and admin passwords go
+`cloudmed_app` password, the JWT key, the OpenRouter key and, if configured, the mail and Google OAuth credentials; the database root and admin passwords go
 only to the initialisation job. The nodes run as the `cloudmed-gke-nodes` service account, which can
 only pull images and write logs and metrics. The database has no public IP. The containers run as a
 non-root user without privilege escalation and with all Linux capabilities dropped, and requests
@@ -372,15 +471,17 @@ probing for files such as `/.env` or `/wp-admin` are rejected.
 │   ├── errors.py            exceptions and their HTTP status codes
 │   ├── schemas.py           request and response models
 │   ├── middleware.py        security headers, X-Served-By, blocking of scanner requests
-│   ├── static/              web interface (index.html, app.js, style.css, favicon.svg)
+│   ├── static/              web interface (index.html, app.js, style.css, logo.png, doctors/ portraits)
 │   ├── guard.py             prompt-safety guardrails
 │   ├── guard_patterns.json  guardrail patterns (English and Turkish)
 │   ├── prompts/             system and task prompts
-│   ├── routers/             health, auth, consultations, knowledge, drugs, users
-│   ├── services/            llm.py (OpenRouter), openfda.py, assistant.py (answer pipeline)
+│   ├── routers/             health, auth, consultations, doctors, appointments, knowledge, drugs, users
+│   ├── services/            llm.py (OpenRouter), openfda.py, google.py (OAuth), mail.py (SMTP), assistant.py (answers),
+│   │                        referral.py (specialty recommendation), directory.py (doctors, slots), invite.py (calendar files)
 │   └── db_init.py           database initialisation
 ├── db/schema.sql            tables, indexes, roles, grants, row-level security, login functions
 ├── data/chest-xray.jsonl    knowledge-base seed data
+├── data/doctors.json        demo doctor directory: real hospitals, fictional doctors
 ├── tests/                   unit, API and database-policy tests
 ├── deploy/gke/              Kubernetes manifests: db-init job, deployment, service, ingress, autoscaler
 ├── deploy/gke_deploy.sh     deployment to GKE + Cloud SQL (infrastructure + first release)
@@ -407,6 +508,9 @@ cp .env.example .env          # set the passwords, JWT_SECRET and LLM_API_KEY (O
 python -m app.db_init         # schema, roles, policies, seed data, admin account
 uvicorn app.main:app --reload # open http://127.0.0.1:8000/docs
 ```
+
+E-mail and Google sign-in are optional: with `SMTP_HOST` and `GOOGLE_CLIENT_ID` left empty in `.env`,
+new accounts need no confirmation code and the Google button reports that it is not configured.
 
 Run the tests with `pytest`. The API and database tests use the PostgreSQL server above (same
 `DB_*` settings as the app) and create throw-away accounts, so use a separate `DB_NAME` to keep
@@ -457,8 +561,8 @@ There are two separate places for settings, and nothing copies one into the othe
 
 | Where | What | Who reads it |
 |---|---|---|
-| `.env` on your machine (template: `.env.example`) | your own local values: database passwords, `JWT_SECRET`, your `LLM_API_KEY` | only the app you run locally. `.env` is git-ignored and excluded from the image and Cloud Build (`.gitignore`, `.dockerignore`, `.gcloudignore`), so it never leaves your machine |
-| Secret Manager in the Google Cloud project | the production values: `cloudmed-db-*-password`, `cloudmed-jwt-secret`, `cloudmed-admin-password`, `cloudmed-llm-api-key` | the cluster, after `deploy/gke_sync_secrets.sh` copies them |
+| `.env` on your machine (template: `.env.example`) | your own local values: database passwords, `JWT_SECRET`, your `LLM_API_KEY`, optionally `SMTP_*` and `GOOGLE_CLIENT_*` | only the app you run locally. `.env` is git-ignored and excluded from the image and Cloud Build (`.gitignore`, `.dockerignore`, `.gcloudignore`), so it never leaves your machine |
+| Secret Manager in the Google Cloud project | the production values: `cloudmed-db-*-password`, `cloudmed-jwt-secret`, `cloudmed-admin-password`, `cloudmed-llm-api-key`, and optionally `cloudmed-smtp-host`, `cloudmed-smtp-username`, `cloudmed-smtp-password`, `cloudmed-google-client-id`, `cloudmed-google-client-secret` | the cluster, after `deploy/gke_sync_secrets.sh` copies them |
 
 ```
 Secret Manager ──deploy/gke_sync_secrets.sh──▶ Kubernetes Secrets ──envFrom──▶ pod environment variables
@@ -468,6 +572,10 @@ Secret Manager ──deploy/gke_sync_secrets.sh──▶ Kubernetes Secrets ─�
   Kubernetes fills from the two Secrets (`cloudmed-api-secrets` for the API pods,
   `cloudmed-dbinit-secrets` for the db-init job). Non-secret settings (LLM URL and model) are
   defaults in `app/config.py` and ship with the image.
+- **E-mail and Google sign-in are optional in production.** Without their five secrets both stay
+  switched off and everything else works. The mail server's host name is stored next to its
+  password (not in the manifest), so a pod never has `SMTP_HOST` without the credentials: mail is
+  either fully configured or off.
 - **CI/CD never handles secrets.** The image contains none, and the deployer account can read
   neither Secret Manager nor the Kubernetes Secrets in the cluster, so a merge never changes a secret,
   and a new secret value does not need a merge.
@@ -479,6 +587,12 @@ Secret Manager ──deploy/gke_sync_secrets.sh──▶ Kubernetes Secrets ─�
 ```bash
 # set or rotate the OpenRouter key (paste it, press Enter; nothing is echoed), then copy it into the cluster
 read -rs KEY && printf '%s' "$KEY" | gcloud secrets versions add cloudmed-llm-api-key --data-file=- --project=cloudmed-gke-523 && unset KEY
+PROJECT_ID=cloudmed-gke-523 bash deploy/gke_sync_secrets.sh
+
+# switch on e-mail and Google sign-in (optional): create the five secrets, then copy them into the cluster
+for NAME in cloudmed-smtp-host cloudmed-smtp-username cloudmed-smtp-password cloudmed-google-client-id cloudmed-google-client-secret; do
+  echo "$NAME:"; read -rs V && printf '%s' "$V" | gcloud secrets create "$NAME" --replication-policy=automatic --data-file=- --project=cloudmed-gke-523; unset V
+done
 PROJECT_ID=cloudmed-gke-523 bash deploy/gke_sync_secrets.sh
 
 # use the team's key locally without printing it (only for real LLM calls; tests fake the LLM)
