@@ -633,6 +633,95 @@ dialog::backdrop { background: rgba(8, 18, 36, .42); -webkit-backdrop-filter: bl
 .toast .icon { width: 17px; height: 17px; color: var(--green); }
 .toast.error .icon { color: var(--red); }
 .toast.out { animation: toast-out .3s var(--ease) forwards; }
+/* ------------------------------------------------------------------ sign-in options and e-mail code */
+.social { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.social-btn {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 14px; font-size: 14.5px; font-weight: 600; color: var(--label); background: var(--glass-fill-strong);
+  box-shadow: var(--glass-shine), inset 0 0 0 1px var(--glass-edge), 0 6px 16px -10px rgba(15, 55, 120, .35);
+  transition: transform .2s var(--ease), filter .2s;
+}
+.social-btn:hover { filter: brightness(1.04); }
+.social-btn:active { transform: scale(.97); }
+.social-btn .icon { width: 18px; height: 18px; }
+.brand-icon { stroke: none; }  /* brand marks are filled shapes, not line icons */
+.brand-wordmark { width: auto; height: 26px; padding: 3px 7px; border-radius: 7px; background: #fff; }  /* the official e-Devlet logo keeps its colours, also in dark mode */
+.divider { display: flex; align-items: center; gap: 12px; margin: 2px 0; color: var(--label-3); font-size: 12.5px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--separator); }
+.link-btn { padding: 0; border: 0; background: none; color: var(--blue); font-weight: 600; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn:disabled { color: var(--label-3); cursor: default; text-decoration: none; }
+.verify-icon { justify-self: center; }
+.code-input { text-align: center; font: 600 24px/1 var(--font-mono); letter-spacing: .45em; }
+.field .code-input { padding-left: calc(16px + .45em); }  /* the tracking after the last digit would push the code off-centre */
+
+/* ------------------------------------------------------------------ doctor referral sheet */
+.bar-action { min-height: 34px; padding: 0 14px 0 11px; font-size: 13.5px; }
+.bar-action .icon { width: 17px; height: 17px; }
+.msg-meta .meta-action { min-height: 28px; padding: 0 11px 0 8px; font-size: 12.5px; gap: 5px; }
+.msg-meta .meta-action .icon { width: 15px; height: 15px; }
+.sheet-wide { width: min(760px, calc(100% - 24px)); }
+.ref-hero { display: grid; gap: 8px; }
+.ref-hero h3 { margin: 0; font: 700 23px/1.15 var(--font-display); letter-spacing: -.03em; }
+.ref-hero p { margin: 0; color: var(--label-2); font-size: 14.5px; line-height: 1.5; }
+.ref-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--label-3); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.urgency { text-transform: none; letter-spacing: 0; }
+.urgency.routine { color: #1d7a37; background: rgba(48, 194, 90, .18); }
+.urgency.urgent { color: var(--amber-text); background: rgba(255, 159, 10, .2); }
+.urgency.emergency { color: var(--red-text); background: rgba(255, 59, 48, .16); }
+.place { display: flex; gap: 12px; align-items: flex-start; }
+.place h4 { margin: 0; font-size: 15.5px; letter-spacing: -.01em; }
+.place p { margin: 2px 0 0; color: var(--label-2); font-size: 13.5px; }
+.place a { font-size: 13.5px; font-weight: 600; }
+.fold { border-radius: 14px; background: var(--track); }
+.fold summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; border-right: 2px solid var(--label-3); border-bottom: 2px solid var(--label-3); transform: rotate(45deg); transition: transform .2s var(--ease); }
+.fold[open] summary::after { transform: rotate(-135deg); }
+.fold-body { display: grid; gap: 8px; padding: 0 12px 12px; font-size: 14px; line-height: 1.55; }
+.fold-body p, .fold-body ol { margin: 0; }
+.fold-body ol { padding-left: 20px; }
+.fold-body h4, .section-label { margin: 6px 0 0; color: var(--label-3); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter, .slot {
+  min-height: 34px; padding: 0 13px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+  color: var(--label-2); background: var(--track); transition: background .2s, color .2s, transform .2s var(--spring);
+}
+.filter:hover, .slot:hover { background: rgba(10, 132, 255, .16); color: var(--label); }
+.filter[aria-pressed="true"], .slot[aria-pressed="true"] { color: #fff; background: var(--gel); box-shadow: var(--gel-shadow); text-shadow: 0 1px 1px rgba(0, 40, 110, .35); }
+.slot:active, .filter:active { transform: scale(.95); }
+.hospital-group { display: grid; gap: 8px; }
+.hospital-group > h4 { display: flex; align-items: center; gap: 8px; margin: 6px 2px 0; font-size: 14px; }
+.hospital-group > h4 .icon { width: 16px; height: 16px; color: var(--blue-bright); }
+.doctor { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.doctor-avatar {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; object-fit: cover;
+  color: #fff; font-weight: 700; font-size: 15px; text-shadow: 0 1px 1px rgba(0, 0, 0, .25);
+  background: linear-gradient(160deg, #84eadf, #18b3a4 55%, #0a84ff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 10px -4px rgba(10, 100, 180, .5);
+}
+.doctor-avatar.lg { width: 60px; height: 60px; font-size: 20px; }
+.doctor-text { flex: 1; min-width: 0; }
+.doctor-text h4 { margin: 0; font-size: 15.5px; letter-spacing: -.01em; }
+.doctor-text p { margin: 1px 0 0; color: var(--label-3); font-size: 13px; }
+.doctor-actions { display: flex; gap: 6px; flex: none; }
+.cv-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cv-list li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; font-size: 14px; line-height: 1.4; }
+.cv-list .when { color: var(--label-3); font-size: 12.5px; font-weight: 600; padding-top: 1px; }
+.cv-list strong { display: block; }
+.cv-list span { color: var(--label-2); }
+.slot-day { display: grid; gap: 8px; }
+.slot-day h4 { margin: 4px 2px 0; font-size: 13.5px; }
+.slot-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.slot { font-family: var(--font-mono); font-size: 13px; }
+.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 4px; }
+.sheet-foot p { flex: 1; min-width: 180px; margin: 0; color: var(--label-2); font-size: 13.5px; }
+.done { display: grid; justify-items: center; gap: 10px; padding: 10px 6px; text-align: center; }
+.done h3 { margin: 4px 0 0; font: 700 23px/1.15 var(--font-display); letter-spacing: -.03em; }
+.done p { margin: 0; max-width: 46ch; color: var(--label-2); font-size: 14.5px; }
+.done .result-card { width: 100%; text-align: left; }
+.done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+
 /* floating overlays stay readable even where backdrop-filter is not rendered */
 .sheet-inner, .alert-inner, .menu, .toast { background: var(--glass-fill-strong); }
 /* messages scroll underneath these two, so they are denser than the other glass surfaces */
@@ -671,6 +760,7 @@ dialog::backdrop { background: rgba(8, 18, 36, .42); -webkit-backdrop-filter: bl
   .mock-side { background: rgba(0, 0, 0, .12); }
   .segmented .thumb { box-shadow: 0 3px 8px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .25); }
   .msg-ai .card, .result-card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px -18px rgba(0, 0, 0, .6); }
+  .urgency.routine { color: #7ee29a; }
   .skeleton span { background: linear-gradient(90deg, var(--track) 0%, rgba(255, 255, 255, .16) 50%, var(--track) 100%); background-size: 200% 100%; }
 }
 
@@ -719,6 +809,11 @@ dialog::backdrop { background: rgba(8, 18, 36, .42); -webkit-backdrop-filter: bl
 }
 @media (max-width: 600px) {
   .sheet { width: 100%; margin: auto 0 0; }
+  .bar-action { width: 38px; padding: 0; }
+  .bar-action span { display: none; }
+  .doctor { flex-wrap: wrap; }
+  .doctor-actions { width: 100%; }
+  .doctor-actions .btn { flex: 1; }
   .sheet-inner { max-height: 88vh; border-radius: 26px 26px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 420px) {

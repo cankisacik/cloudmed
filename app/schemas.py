@@ -10,7 +10,9 @@ constraints; output models deliberately carry none.
 from datetime import datetime
 from typing import Generic, Literal, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, computed_field
+
+from app.services.directory import specialty_name
 
 T = TypeVar("T")
 Language = Literal["en", "tr"]
@@ -20,10 +22,11 @@ Role = Literal["user", "admin"]
 ERROR_DESCRIPTIONS = {
     400: "Bad request (operation not allowed in this state)",
     401: "Missing, invalid or expired access token",
-    403: "Forbidden: requires the admin role or blocked by a database policy",
+    403: "Forbidden: admin role required, e-mail address not confirmed, or blocked by a database policy",
     404: "Resource not found (or not owned by the caller)",
     409: "Conflict with an existing resource",
     422: "Validation failed, or the question was rejected by the guardrails",
+    429: "Too many attempts; wait and try again",
     502: "An external REST service failed",
     503: "A dependency (database or LLM) is unavailable",
     504: "An external REST service timed out",
@@ -48,6 +51,10 @@ class Page(BaseModel, Generic[T]):
 class UserCreate(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,32}$", description="Stored in lower case", examples=["alice"])
     password: str = Field(min_length=8, max_length=128, examples=["correct-horse-42"])
+    email: str = Field(
+        max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", examples=["alice@example.com"],
+        description="Receives the confirmation code and appointment confirmations",
+    )
 
 
 class UserOut(BaseModel):
@@ -55,6 +62,29 @@ class UserOut(BaseModel):
     username: str
     role: Role
     created_at: datetime
+    email: str | None = Field(default=None, description="Only present on the caller's own account views")
+    email_verified: bool = Field(default=True, description="False until the confirmation code was entered")
+
+
+class LoginName(BaseModel):
+    username: str = Field(min_length=3, max_length=254, description="Username or e-mail address", examples=["alice"])
+
+
+class EmailCode(LoginName):
+    code: str = Field(pattern=r"^[0-9]{6}$", description="The 6-digit code from the confirmation e-mail", examples=["482913"])
+
+
+class EmailVerified(BaseModel):
+    email_verified: bool
+
+
+class Detail(BaseModel):
+    detail: str
+
+
+class AuthProviders(BaseModel):
+    google: bool = Field(description="\"Continue with Google\" is available")
+    email_verification: bool = Field(description="New accounts must enter a code sent by e-mail")
 
 
 class RoleUpdate(BaseModel):
@@ -146,3 +176,91 @@ class DrugSearchOut(BaseModel):
     count: int
     source: str
     results: list[DrugLabel]
+
+
+# ------------------------------------------------- doctor referral and appointments
+Title = Literal["professor", "specialist", "surgeon", "general_practitioner"]
+Urgency = Literal["emergency", "urgent", "routine"]
+
+
+class HospitalOut(BaseModel):
+    id: int
+    name: str
+    city: str
+    address: str
+    latitude: float
+    longitude: float
+    maps_url: str
+
+
+class DoctorSummary(BaseModel):
+    id: int
+    full_name: str
+    display_name: str = Field(description="Name with the Turkish title: Prof. Dr., Uzm. Dr., Op. Dr. or Dr.")
+    title: Title
+    specialty: str
+    languages: list[str]
+    photo_url: str = Field(description="Portrait (a stock photo), as a path on this server")
+    hospital: HospitalOut
+
+    @computed_field
+    @property
+    def specialty_name(self) -> str:
+        """English name of the specialty."""
+        return specialty_name(self.specialty)
+
+
+class Education(BaseModel):
+    degree: str
+    school: str
+    country: str
+    year: int
+
+
+class Experience(BaseModel):
+    role: str
+    place: str
+    country: str
+    years: str
+
+
+class DoctorOut(DoctorSummary):
+    bio: str
+    education: list[Education]
+    experience: list[Experience]
+
+
+class DoctorSlots(BaseModel):
+    doctor_id: int
+    timezone: str = "Europe/Istanbul"
+    slot_minutes: int = 30
+    slots: list[datetime] = Field(description="Free start times, with the +03:00 offset of Turkey time")
+
+
+class ReferralOut(BaseModel):
+    specialty: str
+    specialty_name: str = Field(description="Name of the specialty in the consultation language")
+    specialties: list[str] = Field(description="Use as ?specialty= filters of GET /api/v1/doctors")
+    urgency: Urgency
+    reason: str
+    summary: str = Field(description="Triage summary written by the LLM")
+    questions: list[str] = Field(description="Questions the patient can ask the doctor")
+    hospital: HospitalOut | None = Field(description="Hospital with the most doctors of that specialty")
+    created_at: datetime
+
+
+class AppointmentCreate(BaseModel):
+    doctor_id: int
+    starts_at: AwareDatetime = Field(description="One of the times returned by GET /api/v1/doctors/{id}/slots")
+    consultation_id: int | None = Field(default=None, description="Its referral is copied into the confirmation")
+
+
+class AppointmentOut(BaseModel):
+    id: int
+    starts_at: datetime
+    ends_at: datetime
+    consultation_id: int | None
+    doctor: DoctorSummary
+    triage: dict | None = Field(description="The referral the appointment was booked from")
+    created_at: datetime
+    email_sent: bool | None = Field(default=None, description="Only after booking: was the confirmation e-mailed?")

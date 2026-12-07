@@ -22,7 +22,7 @@ from app import db
 from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.middleware import security_middleware
-from app.routers import auth, consultations, drugs, health, knowledge, users
+from app.routers import appointments, auth, consultations, doctors, drugs, health, knowledge, users
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -32,8 +32,12 @@ in a curated knowledge base, and stores every consultation in **Cloud SQL for
 PostgreSQL**. It runs on **Google Kubernetes Engine** behind a load balancer that
 spreads requests over 1-4 autoscaled pods.
 
-* External REST services: **OpenRouter** (Qwen3.8 Flash LLM) and **openFDA** (drug labels)
-* Security: HTTPS, PBKDF2 password hashing, HS256 JWT, roles, PostgreSQL row-level security
+* External REST services: **OpenRouter** (Qwen3.8 Flash LLM), **openFDA** (drug labels) and
+  **Google** (OAuth 2.0 sign-in)
+* Security: HTTPS, PBKDF2 password hashing, e-mail confirmation codes, HS256 JWT, roles,
+  PostgreSQL row-level security
+* After a consultation the LLM recommends a specialty; the patient picks a doctor and a free
+  time and receives the triage summary and a calendar invitation by e-mail
 
 How to try it: `POST /api/v1/auth/register`, then click **Authorize** and log in.
 
@@ -41,8 +45,10 @@ How to try it: `POST /api/v1/auth/register`, then click **Authorize** and log in
 """
 
 TAGS = [
-    {"name": "Auth", "description": "Accounts, login (OAuth2 password flow) and JWT access tokens."},
-    {"name": "Consultations", "description": "The caller's private question/answer threads (CRUD)."},
+    {"name": "Auth", "description": "Accounts, e-mail confirmation, login (OAuth2 password flow, Google) and JWT access tokens."},
+    {"name": "Consultations", "description": "The caller's private question/answer threads (CRUD) and their doctor referral."},
+    {"name": "Doctors", "description": "Demo directory of hospitals and doctors: CVs and free appointment times."},
+    {"name": "Appointments", "description": "The caller's bookings; confirmation e-mail with a calendar invitation."},
     {"name": "Knowledge base", "description": "Medical Q&A used to ground answers. Public read, admin write."},
     {"name": "Drugs (openFDA)", "description": "Drug label lookup through the public openFDA REST API."},
     {"name": "Users (admin)", "description": "Account and role administration."},
@@ -70,7 +76,7 @@ app = FastAPI(
 )
 app.middleware("http")(security_middleware)
 register_exception_handlers(app)
-for module in (health, auth, consultations, knowledge, drugs, users):
+for module in (health, auth, consultations, doctors, appointments, knowledge, drugs, users):
     app.include_router(module.router)
 
 

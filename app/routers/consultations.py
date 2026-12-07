@@ -10,6 +10,8 @@ A consultation is a question/answer thread with CloudMed, persisted in Cloud SQL
     POST   /api/v1/consultations/{id}/messages    201 / 404       follow-up question (uses history)
     PATCH  /api/v1/consultations/{id}             200 / 404       rename
     DELETE /api/v1/consultations/{id}             204 / 404       delete with its messages
+    POST   /api/v1/consultations/{id}/referral    201 / 404       LLM: which doctor to see + triage summary
+    GET    /api/v1/consultations/{id}/referral    200 / 404       the stored referral
 
 Ownership is enforced by PostgreSQL row-level security: the queries below have
 no "WHERE user_id = ..." because the consultations_owner policy only exposes
@@ -30,10 +32,11 @@ from app.schemas import (
     FollowUpCreate,
     MessageOut,
     Page,
+    ReferralOut,
     errors,
 )
 from app.security import UserDep
-from app.services import assistant
+from app.services import assistant, directory, referral
 
 router = APIRouter(prefix="/api/v1/consultations", tags=["Consultations"])
 
@@ -121,6 +124,54 @@ def delete_consultation(consultation_id: int, user: UserDep):
     if not deleted:
         raise _not_found()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{consultation_id}/referral", status_code=status.HTTP_201_CREATED, response_model=ReferralOut,
+             responses=errors(401, 404, 502, 503, 504))
+def create_referral(consultation_id: int, response: Response, user: UserDep):
+    """Let the LLM recommend a specialty for this consultation, with a triage summary and questions for the doctor.
+
+    The result replaces an earlier referral of the consultation and is what a
+    booked appointment e-mails to the patient (POST /api/v1/appointments).
+    """
+    with db.transaction(user) as conn:
+        consultation = _load(conn, consultation_id)
+    emergency = any(
+        ((m["safety"] or {}).get("input") or {}).get("route") == "emergency_triage" for m in consultation["messages"]
+    )
+    generated = referral.recommend(consultation["messages"], consultation["language"], emergency)  # no DB connection held
+    with db.transaction(user) as conn:
+        conn.execute("UPDATE consultations SET referral = %s WHERE id = %s", (Jsonb(generated), consultation_id))
+        result = _referral_out(conn, generated)
+    response.headers["Location"] = f"{router.prefix}/{consultation_id}/referral"
+    return result
+
+
+@router.get("/{consultation_id}/referral", response_model=ReferralOut, responses=errors(401, 404))
+def get_referral(consultation_id: int, user: UserDep):
+    """Return the referral that was generated for this consultation."""
+    with db.transaction(user) as conn:
+        row = conn.execute("SELECT referral FROM consultations WHERE id = %s", (consultation_id,)).fetchone()
+        if row is None:
+            raise _not_found()
+        if row["referral"] is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "This consultation has no referral yet")
+        return _referral_out(conn, row["referral"])
+
+
+def _referral_out(conn: Connection, stored: dict) -> dict:
+    """Add what the directory knows to a stored referral: names, related specialties, the best-staffed hospital."""
+    hospital = conn.execute(
+        f"SELECT {directory.HOSPITAL_JSON} AS hospital {directory.DOCTORS_FROM} "
+        "WHERE d.specialty = %s GROUP BY h.id ORDER BY count(*) DESC, h.id LIMIT 1",
+        (stored["specialty"],),
+    ).fetchone()
+    return {
+        **stored,
+        "specialty_name": directory.specialty_name(stored["specialty"], stored["language"]),
+        "specialties": directory.referral_specialties(stored["specialty"]),
+        "hospital": hospital and hospital["hospital"],
+    }
 
 
 def _load(conn: Connection, consultation_id: int) -> dict:

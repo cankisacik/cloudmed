@@ -14,7 +14,10 @@ provider works without code changes.
 
 Qwen3.8 Flash costs about USD 0.0001 per answer (365 input + ~120 output tokens);
 max_tokens caps the cost of a single call. If a model returns inline
-<think> reasoning, only the final answer is kept.
+<think> reasoning, only the final answer is kept. The model's reasoning
+tokens count against max_tokens too, so structured tasks (the doctor
+referral) switch reasoning off with OpenRouter's `reasoning` parameter;
+providers that do not know the parameter ignore it.
 Failures are translated into REST-conformant errors for our own clients:
 missing API key -> 503, timeout -> 504, network/HTTP/format errors -> 502.
 """
@@ -34,10 +37,17 @@ THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)  # inline reasoning, 
 logger = logging.getLogger(__name__)
 
 
-def chat(messages: list[dict], transport: httpx.BaseTransport | None = None) -> str:
+def chat(
+    messages: list[dict],
+    transport: httpx.BaseTransport | None = None,
+    *,
+    max_tokens: int = MAX_TOKENS,
+    reasoning: bool = True,
+) -> str:
     """Send chat `messages` to the configured model and return the answer text.
 
     `transport` lets the tests plug in httpx.MockTransport instead of the network.
+    `reasoning=False` asks the provider to answer without a thinking phase.
     """
     settings = get_settings()
     if not settings.llm_api_key:
@@ -48,7 +58,12 @@ def chat(messages: list[dict], transport: httpx.BaseTransport | None = None) -> 
             response = client.post(
                 settings.llm_api_url,
                 headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-                json={"model": settings.llm_model, "messages": messages, "max_tokens": MAX_TOKENS},
+                json={
+                    "model": settings.llm_model,
+                    "messages": messages,
+                    "max_tokens": max_tokens,
+                    **({} if reasoning else {"reasoning": {"enabled": False}}),
+                },
             )
     except httpx.TimeoutException:
         raise UpstreamError(504, "LLM service timed out") from None

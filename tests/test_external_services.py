@@ -25,6 +25,13 @@ def test_llm_request_and_response():
 
     assert llm.chat(MESSAGES, transport=httpx.MockTransport(handler)) == "Asthma is ..."
 
+    def no_thinking(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["max_tokens"] == 2048 and body["reasoning"] == {"enabled": False}
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    assert llm.chat(MESSAGES, transport=httpx.MockTransport(no_thinking), max_tokens=2048, reasoning=False) == "{}"
+
 
 @pytest.mark.parametrize(
     "response",

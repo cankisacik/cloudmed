@@ -1,0 +1,8 @@
+TASK: Prepare the patient in CONSULTATION for a doctor's appointment. Reply with ONE JSON object and nothing else (no markdown, no code fence):
+{"specialty": "...", "urgency": "...", "reason": "...", "summary": "...", "questions": ["...", "..."]}
+- "specialty": the clinic the patient should see first, exactly one of: {specialties}. Use "family_medicine" when no other fits.
+- "urgency": "emergency" (needs an emergency department now), "urgent" (should see a doctor within a few days) or "routine".
+- "reason": one sentence explaining why this clinic fits.
+- "summary": a triage summary for the doctor in 60 to 120 words: the main complaint, the details the patient mentioned, what CloudMed explained so far and what is still unknown. Do not state a diagnosis and do not invent symptoms.
+- "questions": 4 to 6 short questions the patient could ask the doctor at the appointment.
+- Write "reason", "summary" and "questions" in RESPONSE_LANGUAGE. Keep the JSON keys and the "specialty" and "urgency" values in English exactly as listed.

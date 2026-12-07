@@ -1,0 +1,1166 @@
+{
+ "note": "Demo data for the CloudMed course project. The hospitals are real; the doctors, their CVs and clinic hours are fictional and the portraits are stock photos (app/static/doctors/CREDITS.txt). CloudMed is not affiliated with these hospitals and no real appointment is made.",
+ "hospitals": [
+  {
+   "code": "sisli",
+   "name": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+   "city": "İstanbul",
+   "address": "Kaptanpaşa Mah. Darülaceze Cad. No: 27, 34384 Şişli/İstanbul",
+   "latitude": 41.0645,
+   "longitude": 28.975
+  },
+  {
+   "code": "kadikoy",
+   "name": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+   "city": "İstanbul",
+   "address": "Eğitim Mah. Dr. Erkin Cad., 34722 Kadıköy/İstanbul",
+   "latitude": 40.9872,
+   "longitude": 29.0565
+  },
+  {
+   "code": "sihhiye",
+   "name": "Hacettepe Üniversitesi Erişkin Hastanesi",
+   "city": "Ankara",
+   "address": "Hacettepe Mah., Sıhhiye, 06230 Altındağ/Ankara",
+   "latitude": 39.9299,
+   "longitude": 32.8616
+  }
+ ],
+ "doctors": [
+  {
+   "code": "ayse-demirtas",
+   "hospital": "sisli",
+   "full_name": "Ayşe Demirtaş",
+   "title": "professor",
+   "specialty": "pulmonology",
+   "bio": "Leads the chest diseases clinic. Focuses on pleural diseases, interstitial lung disease and bronchoscopy.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1994
+    },
+    {
+     "degree": "Residency in Chest Diseases",
+     "school": "İstanbul University Cerrahpaşa Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1999
+    },
+    {
+     "degree": "Fellowship in Interventional Pulmonology",
+     "school": "Johns Hopkins University School of Medicine",
+     "country": "USA",
+     "year": 2002
+    }
+   ],
+   "experience": [
+    {
+     "role": "Professor of Chest Diseases",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2014 - today"
+    },
+    {
+     "role": "Associate Professor",
+     "place": "Marmara University Pendik Training and Research Hospital",
+     "country": "Türkiye",
+     "years": "2005 - 2014"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Johns Hopkins Hospital, Baltimore",
+     "country": "USA",
+     "years": "2000 - 2002"
+    }
+   ],
+   "weekdays": [
+    1,
+    3,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "emre-kaplan",
+   "hospital": "sisli",
+   "full_name": "Emre Kaplan",
+   "title": "specialist",
+   "specialty": "pulmonology",
+   "bio": "Treats asthma, COPD and pneumonia, and runs the sleep and breathing disorders outpatient clinic.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Ege University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2008
+    },
+    {
+     "degree": "Residency in Chest Diseases",
+     "school": "Dokuz Eylül University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2013
+    },
+    {
+     "degree": "Observership in Sleep Medicine",
+     "school": "Stanford University School of Medicine",
+     "country": "USA",
+     "year": 2016
+    }
+   ],
+   "experience": [
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2017 - today"
+    },
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "İzmir Dr. Suat Seren Chest Diseases Hospital",
+     "country": "Türkiye",
+     "years": "2013 - 2017"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "13:00",
+   "day_end": "17:00"
+  },
+  {
+   "code": "selim-arikan",
+   "hospital": "sisli",
+   "full_name": "Selim Arıkan",
+   "title": "surgeon",
+   "specialty": "thoracic_surgery",
+   "bio": "Thoracic surgeon for pneumothorax, pleural effusion drainage and minimally invasive (VATS) lung surgery.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "İstanbul University İstanbul Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2003
+    },
+    {
+     "degree": "Residency in Thoracic Surgery",
+     "school": "Yedikule Chest Diseases and Thoracic Surgery Hospital",
+     "country": "Türkiye",
+     "year": 2009
+    },
+    {
+     "degree": "Fellowship in Minimally Invasive Thoracic Surgery",
+     "school": "University of Pittsburgh School of Medicine",
+     "country": "USA",
+     "year": 2012
+    }
+   ],
+   "experience": [
+    {
+     "role": "Thoracic Surgeon",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2013 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "UPMC Presbyterian, Pittsburgh",
+     "country": "USA",
+     "years": "2011 - 2012"
+    }
+   ],
+   "weekdays": [
+    2,
+    4
+   ],
+   "day_start": "09:00",
+   "day_end": "12:30"
+  },
+  {
+   "code": "mehmet-yalcin",
+   "hospital": "sisli",
+   "full_name": "Mehmet Yalçın",
+   "title": "professor",
+   "specialty": "cardiology",
+   "bio": "Cardiologist with a special interest in heart failure, cardiomegaly and echocardiography.",
+   "languages": [
+    "Turkish",
+    "English",
+    "German"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1991
+    },
+    {
+     "degree": "Residency in Cardiology",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1997
+    },
+    {
+     "degree": "Fellowship in Advanced Heart Failure",
+     "school": "Cleveland Clinic Lerner College of Medicine",
+     "country": "USA",
+     "year": 2001
+    }
+   ],
+   "experience": [
+    {
+     "role": "Professor of Cardiology",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2012 - today"
+    },
+    {
+     "role": "Professor of Cardiology",
+     "place": "Koç University School of Medicine",
+     "country": "Türkiye",
+     "years": "2006 - 2012"
+    },
+    {
+     "role": "Research Fellow",
+     "place": "Cleveland Clinic, Ohio",
+     "country": "USA",
+     "years": "1999 - 2001"
+    }
+   ],
+   "weekdays": [
+    2,
+    4
+   ],
+   "day_start": "10:00",
+   "day_end": "13:00"
+  },
+  {
+   "code": "zeynep-aksoy",
+   "hospital": "sisli",
+   "full_name": "Zeynep Aksoy",
+   "title": "specialist",
+   "specialty": "cardiology",
+   "bio": "General cardiology: hypertension, chest pain assessment, rhythm disorders and preventive cardiology.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Marmara University School of Medicine",
+     "country": "Türkiye",
+     "year": 2010
+    },
+    {
+     "degree": "Residency in Cardiology",
+     "school": "Koşuyolu High Specialization Training and Research Hospital",
+     "country": "Türkiye",
+     "year": 2015
+    },
+    {
+     "degree": "Visiting Scholar in Preventive Cardiology",
+     "school": "Emory University School of Medicine",
+     "country": "USA",
+     "year": 2018
+    }
+   ],
+   "experience": [
+    {
+     "role": "Cardiology Specialist",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2018 - today"
+    },
+    {
+     "role": "Cardiology Specialist",
+     "place": "Kartal Koşuyolu Hospital",
+     "country": "Türkiye",
+     "years": "2015 - 2018"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "burak-sahin",
+   "hospital": "sisli",
+   "full_name": "Burak Şahin",
+   "title": "surgeon",
+   "specialty": "cardiovascular_surgery",
+   "bio": "Cardiovascular surgeon: coronary bypass, heart valve repair and aortic surgery.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Gazi University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2001
+    },
+    {
+     "degree": "Residency in Cardiovascular Surgery",
+     "school": "Türkiye Yüksek İhtisas Training and Research Hospital",
+     "country": "Türkiye",
+     "year": 2007
+    },
+    {
+     "degree": "Fellowship in Adult Cardiac Surgery",
+     "school": "Baylor College of Medicine",
+     "country": "USA",
+     "year": 2010
+    }
+   ],
+   "experience": [
+    {
+     "role": "Cardiovascular Surgeon",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2011 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Texas Heart Institute, Houston",
+     "country": "USA",
+     "years": "2008 - 2010"
+    }
+   ],
+   "weekdays": [
+    1,
+    3
+   ],
+   "day_start": "13:30",
+   "day_end": "16:30"
+  },
+  {
+   "code": "elif-korkmaz",
+   "hospital": "sisli",
+   "full_name": "Elif Korkmaz",
+   "title": "specialist",
+   "specialty": "internal_medicine",
+   "bio": "Internist for general check-ups, diabetes, thyroid disease and unexplained symptoms that need a first work-up.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Dokuz Eylül University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2009
+    },
+    {
+     "degree": "Residency in Internal Medicine",
+     "school": "Ege University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2014
+    },
+    {
+     "degree": "Clinical Observership in Internal Medicine",
+     "school": "Mayo Clinic Alix School of Medicine",
+     "country": "USA",
+     "year": 2017
+    }
+   ],
+   "experience": [
+    {
+     "role": "Internal Medicine Specialist",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2016 - today"
+    },
+    {
+     "role": "Internal Medicine Specialist",
+     "place": "İzmir Atatürk Training and Research Hospital",
+     "country": "Türkiye",
+     "years": "2014 - 2016"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:30",
+   "day_end": "12:30"
+  },
+  {
+   "code": "can-ozdemir",
+   "hospital": "sisli",
+   "full_name": "Can Özdemir",
+   "title": "general_practitioner",
+   "specialty": "family_medicine",
+   "bio": "General practitioner: first assessment, vaccinations, routine follow-up and referral to the right specialist.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Akdeniz University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2017
+    },
+    {
+     "degree": "Visiting Medical Student, Family Medicine",
+     "school": "University of Michigan Medical School",
+     "country": "USA",
+     "year": 2016
+    }
+   ],
+   "experience": [
+    {
+     "role": "General Practitioner",
+     "place": "Prof. Dr. Cemil Taşcıoğlu Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2020 - today"
+    },
+    {
+     "role": "General Practitioner",
+     "place": "Beşiktaş Family Health Centre No. 4",
+     "country": "Türkiye",
+     "years": "2017 - 2020"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "17:00"
+  },
+  {
+   "code": "hakan-turkmen",
+   "hospital": "kadikoy",
+   "full_name": "Hakan Türkmen",
+   "title": "professor",
+   "specialty": "thoracic_surgery",
+   "bio": "Professor of thoracic surgery; lung lesions and nodules, chest wall surgery and complex pleural disease.",
+   "languages": [
+    "Turkish",
+    "English",
+    "German"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "İstanbul University Cerrahpaşa Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1989
+    },
+    {
+     "degree": "Residency in Thoracic Surgery",
+     "school": "Süreyyapaşa Chest Diseases and Thoracic Surgery Hospital",
+     "country": "Türkiye",
+     "year": 1995
+    },
+    {
+     "degree": "Fellowship in Thoracic Oncology Surgery",
+     "school": "Memorial Sloan Kettering Cancer Center",
+     "country": "USA",
+     "year": 1998
+    }
+   ],
+   "experience": [
+    {
+     "role": "Professor of Thoracic Surgery",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2010 - today"
+    },
+    {
+     "role": "Associate Professor",
+     "place": "Marmara University School of Medicine",
+     "country": "Türkiye",
+     "years": "2001 - 2010"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Memorial Sloan Kettering Cancer Center, New York",
+     "country": "USA",
+     "years": "1996 - 1998"
+    }
+   ],
+   "weekdays": [
+    1,
+    4
+   ],
+   "day_start": "10:00",
+   "day_end": "12:30"
+  },
+  {
+   "code": "seda-gunes",
+   "hospital": "kadikoy",
+   "full_name": "Seda Güneş",
+   "title": "specialist",
+   "specialty": "pulmonology",
+   "bio": "Chest diseases specialist for chronic cough, pneumonia follow-up, atelectasis and lung function testing.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Uludağ University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2011
+    },
+    {
+     "degree": "Residency in Chest Diseases",
+     "school": "Süreyyapaşa Chest Diseases and Thoracic Surgery Hospital",
+     "country": "Türkiye",
+     "year": 2016
+    },
+    {
+     "degree": "Research Scholar in Pulmonary Medicine",
+     "school": "University of California San Francisco School of Medicine",
+     "country": "USA",
+     "year": 2019
+    }
+   ],
+   "experience": [
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2019 - today"
+    },
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "Süreyyapaşa Training and Research Hospital",
+     "country": "Türkiye",
+     "years": "2016 - 2019"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "murat-erdem",
+   "hospital": "kadikoy",
+   "full_name": "Murat Erdem",
+   "title": "specialist",
+   "specialty": "cardiology",
+   "bio": "Interventional cardiologist: coronary angiography, stenting and care after a heart attack.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Çukurova University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2006
+    },
+    {
+     "degree": "Residency in Cardiology",
+     "school": "Dr. Siyami Ersek Thoracic and Cardiovascular Surgery Hospital",
+     "country": "Türkiye",
+     "year": 2011
+    },
+    {
+     "degree": "Fellowship in Interventional Cardiology",
+     "school": "Columbia University Vagelos College of Physicians and Surgeons",
+     "country": "USA",
+     "year": 2014
+    }
+   ],
+   "experience": [
+    {
+     "role": "Cardiology Specialist",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2015 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "NewYork-Presbyterian Hospital, New York",
+     "country": "USA",
+     "years": "2012 - 2014"
+    }
+   ],
+   "weekdays": [
+    2,
+    3,
+    5
+   ],
+   "day_start": "13:00",
+   "day_end": "16:00"
+  },
+  {
+   "code": "deniz-celik",
+   "hospital": "kadikoy",
+   "full_name": "Deniz Çelik",
+   "title": "surgeon",
+   "specialty": "orthopedics",
+   "bio": "Orthopaedic and trauma surgeon: rib, clavicle and limb fractures, sports injuries and joint replacement.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2005
+    },
+    {
+     "degree": "Residency in Orthopaedics and Traumatology",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2010
+    },
+    {
+     "degree": "Fellowship in Orthopaedic Trauma",
+     "school": "Harvard Medical School, Massachusetts General Hospital",
+     "country": "USA",
+     "year": 2013
+    }
+   ],
+   "experience": [
+    {
+     "role": "Orthopaedic Surgeon",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2014 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Massachusetts General Hospital, Boston",
+     "country": "USA",
+     "years": "2012 - 2013"
+    }
+   ],
+   "weekdays": [
+    1,
+    3,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "gizem-polat",
+   "hospital": "kadikoy",
+   "full_name": "Gizem Polat",
+   "title": "specialist",
+   "specialty": "neurology",
+   "bio": "Neurologist for headache and migraine, dizziness, epilepsy and stroke follow-up.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Ege University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2010
+    },
+    {
+     "degree": "Residency in Neurology",
+     "school": "İstanbul University İstanbul Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2015
+    },
+    {
+     "degree": "Fellowship in Headache Medicine",
+     "school": "Yale School of Medicine",
+     "country": "USA",
+     "year": 2018
+    }
+   ],
+   "experience": [
+    {
+     "role": "Neurology Specialist",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2018 - today"
+    },
+    {
+     "role": "Neurology Specialist",
+     "place": "Bakırköy Prof. Dr. Mazhar Osman Hospital",
+     "country": "Türkiye",
+     "years": "2015 - 2017"
+    }
+   ],
+   "weekdays": [
+    2,
+    4
+   ],
+   "day_start": "09:30",
+   "day_end": "13:00"
+  },
+  {
+   "code": "ece-aydin",
+   "hospital": "kadikoy",
+   "full_name": "Ece Aydın",
+   "title": "general_practitioner",
+   "specialty": "family_medicine",
+   "bio": "General practitioner for everyday complaints, prescriptions, health reports and deciding which clinic to see next.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Marmara University School of Medicine",
+     "country": "Türkiye",
+     "year": 2018
+    },
+    {
+     "degree": "Clinical Elective in Primary Care",
+     "school": "University of Washington School of Medicine",
+     "country": "USA",
+     "year": 2017
+    }
+   ],
+   "experience": [
+    {
+     "role": "General Practitioner",
+     "place": "Göztepe Prof. Dr. Süleyman Yalçın Şehir Hastanesi",
+     "country": "Türkiye",
+     "years": "2021 - today"
+    },
+    {
+     "role": "General Practitioner",
+     "place": "Kadıköy Family Health Centre No. 12",
+     "country": "Türkiye",
+     "years": "2018 - 2021"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "10:00",
+   "day_end": "16:00"
+  },
+  {
+   "code": "nilgun-ozturk",
+   "hospital": "sihhiye",
+   "full_name": "Nilgün Öztürk",
+   "title": "professor",
+   "specialty": "internal_medicine",
+   "bio": "Professor of internal medicine; complex multi-system disease, fluid overload and oedema, and geriatric care.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1988
+    },
+    {
+     "degree": "Residency in Internal Medicine",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1993
+    },
+    {
+     "degree": "Fellowship in Nephrology",
+     "school": "Duke University School of Medicine",
+     "country": "USA",
+     "year": 1997
+    }
+   ],
+   "experience": [
+    {
+     "role": "Professor of Internal Medicine",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2011 - today"
+    },
+    {
+     "role": "Professor of Internal Medicine",
+     "place": "Gazi University Faculty of Medicine",
+     "country": "Türkiye",
+     "years": "2003 - 2011"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Duke University Hospital, Durham",
+     "country": "USA",
+     "years": "1995 - 1997"
+    }
+   ],
+   "weekdays": [
+    1,
+    3
+   ],
+   "day_start": "09:00",
+   "day_end": "11:30"
+  },
+  {
+   "code": "tolga-bozkurt",
+   "hospital": "sihhiye",
+   "full_name": "Tolga Bozkurt",
+   "title": "professor",
+   "specialty": "neurology",
+   "bio": "Professor of neurology; stroke, movement disorders and memory clinics.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1993
+    },
+    {
+     "degree": "Residency in Neurology",
+     "school": "Gazi University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 1998
+    },
+    {
+     "degree": "Fellowship in Vascular Neurology",
+     "school": "University of Pennsylvania Perelman School of Medicine",
+     "country": "USA",
+     "year": 2001
+    }
+   ],
+   "experience": [
+    {
+     "role": "Professor of Neurology",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2015 - today"
+    },
+    {
+     "role": "Associate Professor",
+     "place": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "years": "2004 - 2015"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Hospital of the University of Pennsylvania, Philadelphia",
+     "country": "USA",
+     "years": "1999 - 2001"
+    }
+   ],
+   "weekdays": [
+    2,
+    5
+   ],
+   "day_start": "13:00",
+   "day_end": "15:30"
+  },
+  {
+   "code": "kerem-aslan",
+   "hospital": "sihhiye",
+   "full_name": "Kerem Aslan",
+   "title": "specialist",
+   "specialty": "pulmonology",
+   "bio": "Chest diseases specialist: pneumonia, consolidation on chest X-ray, tuberculosis and smoking cessation.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Gazi University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2009
+    },
+    {
+     "degree": "Residency in Chest Diseases",
+     "school": "Atatürk Chest Diseases and Thoracic Surgery Hospital",
+     "country": "Türkiye",
+     "year": 2014
+    },
+    {
+     "degree": "Research Fellowship in Pulmonary and Critical Care",
+     "school": "University of Colorado School of Medicine",
+     "country": "USA",
+     "year": 2017
+    }
+   ],
+   "experience": [
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2017 - today"
+    },
+    {
+     "role": "Chest Diseases Specialist",
+     "place": "Ankara Atatürk Sanatorium Hospital",
+     "country": "Türkiye",
+     "years": "2014 - 2016"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "onur-tekin",
+   "hospital": "sihhiye",
+   "full_name": "Onur Tekin",
+   "title": "specialist",
+   "specialty": "cardiology",
+   "bio": "Cardiologist for palpitations, shortness of breath on exertion, cardiac imaging and pacemaker follow-up.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Erciyes University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2007
+    },
+    {
+     "degree": "Residency in Cardiology",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2012
+    },
+    {
+     "degree": "Fellowship in Cardiac Electrophysiology",
+     "school": "Northwestern University Feinberg School of Medicine",
+     "country": "USA",
+     "year": 2015
+    }
+   ],
+   "experience": [
+    {
+     "role": "Cardiology Specialist",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2016 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "Northwestern Memorial Hospital, Chicago",
+     "country": "USA",
+     "years": "2013 - 2015"
+    }
+   ],
+   "weekdays": [
+    1,
+    3,
+    4
+   ],
+   "day_start": "13:00",
+   "day_end": "16:30"
+  },
+  {
+   "code": "gokhan-yildiz",
+   "hospital": "sihhiye",
+   "full_name": "Gökhan Yıldız",
+   "title": "surgeon",
+   "specialty": "cardiovascular_surgery",
+   "bio": "Cardiovascular surgeon for valve disease, aneurysms and peripheral artery and vein surgery.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Atatürk University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2002
+    },
+    {
+     "degree": "Residency in Cardiovascular Surgery",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2008
+    },
+    {
+     "degree": "Fellowship in Vascular Surgery",
+     "school": "University of Texas Southwestern Medical School",
+     "country": "USA",
+     "year": 2011
+    }
+   ],
+   "experience": [
+    {
+     "role": "Cardiovascular Surgeon",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2012 - today"
+    },
+    {
+     "role": "Clinical Fellow",
+     "place": "UT Southwestern Medical Center, Dallas",
+     "country": "USA",
+     "years": "2009 - 2011"
+    }
+   ],
+   "weekdays": [
+    2,
+    4
+   ],
+   "day_start": "09:00",
+   "day_end": "12:00"
+  },
+  {
+   "code": "pinar-kilic",
+   "hospital": "sihhiye",
+   "full_name": "Pınar Kılıç",
+   "title": "surgeon",
+   "specialty": "orthopedics",
+   "bio": "Orthopaedic surgeon: fracture care, shoulder and knee arthroscopy, and osteoporosis-related injuries.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Dokuz Eylül University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2008
+    },
+    {
+     "degree": "Residency in Orthopaedics and Traumatology",
+     "school": "Hacettepe University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2013
+    },
+    {
+     "degree": "Fellowship in Sports Medicine",
+     "school": "Washington University School of Medicine in St. Louis",
+     "country": "USA",
+     "year": 2016
+    }
+   ],
+   "experience": [
+    {
+     "role": "Orthopaedic Surgeon",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2016 - today"
+    },
+    {
+     "role": "Orthopaedic Surgeon",
+     "place": "Ankara Numune Training and Research Hospital",
+     "country": "Türkiye",
+     "years": "2013 - 2015"
+    }
+   ],
+   "weekdays": [
+    1,
+    3,
+    5
+   ],
+   "day_start": "13:30",
+   "day_end": "16:30"
+  },
+  {
+   "code": "merve-dogan",
+   "hospital": "sihhiye",
+   "full_name": "Merve Doğan",
+   "title": "general_practitioner",
+   "specialty": "family_medicine",
+   "bio": "General practitioner: first-line care, chronic disease follow-up, test results and referrals.",
+   "languages": [
+    "Turkish",
+    "English"
+   ],
+   "education": [
+    {
+     "degree": "MD",
+     "school": "Ankara University Faculty of Medicine",
+     "country": "Türkiye",
+     "year": 2016
+    },
+    {
+     "degree": "Visiting Medical Student, Internal Medicine",
+     "school": "Johns Hopkins University School of Medicine",
+     "country": "USA",
+     "year": 2015
+    }
+   ],
+   "experience": [
+    {
+     "role": "General Practitioner",
+     "place": "Hacettepe Üniversitesi Erişkin Hastanesi",
+     "country": "Türkiye",
+     "years": "2019 - today"
+    },
+    {
+     "role": "General Practitioner",
+     "place": "Çankaya Family Health Centre No. 7",
+     "country": "Türkiye",
+     "years": "2016 - 2019"
+    }
+   ],
+   "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "day_start": "09:00",
+   "day_end": "16:00"
+  }
+ ]
+}

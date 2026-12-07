@@ -32,6 +32,9 @@ TEST_DEFAULTS = {
 for name, value in TEST_DEFAULTS.items():
     if not os.environ.get(name):
         os.environ[name] = value
+# No test may send real e-mail or call Google, even if the developer's .env configures them.
+for name in ("SMTP_HOST", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+    os.environ[name] = ""
 
 FAKE_ANSWER = "Pleural effusion is a build-up of fluid around the lungs [KB#1]. Please consult a healthcare professional."
 
@@ -60,11 +63,15 @@ def client(database):
 
 @pytest.fixture
 def new_user(client):
-    """Factory: register + log in a fresh user and return its Authorization header."""
+    """Factory: register + log in a fresh user and return its Authorization header.
+
+    Without a mail server (the default in the tests) a new account needs no confirmation code.
+    """
 
     def make() -> dict:
         username = f"user_{uuid.uuid4().hex[:10]}"
-        assert client.post("/api/v1/auth/register", json={"username": username, "password": "password123"}).status_code == 201
+        account = {"username": username, "password": "password123", "email": f"{username}@example.com"}
+        assert client.post("/api/v1/auth/register", json=account).status_code == 201
         token = client.post("/api/v1/auth/login", data={"username": username, "password": "password123"}).json()["access_token"]
         return {"Authorization": f"Bearer {token}"}
 
@@ -86,12 +93,26 @@ def fake_llm(monkeypatch):
     """Replace the LLM call with a canned answer; returns the list of prompts it received."""
     calls: list[list[dict]] = []
 
-    def fake_chat(messages, transport=None):
+    def fake_chat(messages, transport=None, **options):
         calls.append(messages)
         return FAKE_ANSWER
 
     monkeypatch.setattr("app.services.llm.chat", fake_chat)
     return calls
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Pretend a mail server is configured; returns the list of messages that would have been sent."""
+    sent: list[dict] = []
+
+    def fake_send(to, subject, text, html_body, invitation=None):
+        sent.append({"to": to, "subject": subject, "text": text, "html": html_body, "invitation": invitation})
+
+    monkeypatch.setattr("app.services.mail.is_configured", lambda: True)
+    monkeypatch.setattr("app.services.mail.sender", lambda: ("CloudMed", "no-reply@cloudmed.test"))
+    monkeypatch.setattr("app.services.mail.send", fake_send)
+    return sent
 
 
 def connect_as(role: str, password: str) -> psycopg.Connection:

@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   CloudMed web interface: the landing page, sign-in / sign-up and the chat app in one document.
-  app.js switches between the views from the URL hash (#/, #/login, #/register, #/chat, #/chat/<id>)
-  and talks only to the REST API under /api/v1.
+  app.js switches between the views from the URL hash (#/, #/login, #/register, #/verify, #/chat,
+  #/chat/<id>) and talks only to the REST API under /api/v1.
   No inline scripts or styles anywhere: the page is served with a strict Content-Security-Policy
   (see app/main.py). Icons are an inline SVG sprite, used with <use href="#…">.
 -->
@@ -15,7 +15,7 @@
   <meta name="theme-color" content="#07111f" media="(prefers-color-scheme: dark)">
   <meta name="description" content="CloudMed answers health questions with evidence from a curated medical knowledge base, in English or Turkish.">
   <title>CloudMed — evidence-grounded medical answers</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/logo.png" type="image/png">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -23,34 +23,13 @@
   <!-- Icon sprite (SF Symbols-like strokes) and the CloudMed app icon. -->
   <svg class="sprite" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="g-logo" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#6ee7d8"/>
-        <stop offset=".45" stop-color="#1e9bff"/>
-        <stop offset="1" stop-color="#0a5fd6"/>
-      </linearGradient>
-      <linearGradient id="g-gloss" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
-        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-      </linearGradient>
-      <linearGradient id="g-rim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".85"/>
-        <stop offset="1" stop-color="#fff" stop-opacity=".1"/>
-      </linearGradient>
       <linearGradient id="g-swoosh" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#7fd4ff" stop-opacity="0"/>
         <stop offset=".5" stop-color="#9ff0e2" stop-opacity=".55"/>
         <stop offset="1" stop-color="#8fb8ff" stop-opacity="0"/>
       </linearGradient>
     </defs>
-    <symbol id="logo" viewBox="0 0 64 64">
-      <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#g-logo)"/>
-      <rect x="2.5" y="2.5" width="59" height="59" rx="16.5" fill="none" stroke="url(#g-rim)"/>
-      <path d="M7 24C8 12 16 6 27 6h10c11 0 19 6 20 18-6-4-15-6-25-6S13 20 7 24z" fill="url(#g-gloss)"/>
-      <rect x="26.5" y="17.5" width="11" height="31" rx="3.2" fill="#0a4fb3" opacity=".3"/>
-      <rect x="16.5" y="27.5" width="31" height="11" rx="3.2" fill="#0a4fb3" opacity=".3"/>
-      <rect x="26.5" y="16" width="11" height="31" rx="3.2" fill="#fff"/>
-      <rect x="16.5" y="26" width="31" height="11" rx="3.2" fill="#fff"/>
-    </symbol>
+    <symbol id="logo" viewBox="0 0 64 64"><image href="/static/logo.png" width="64" height="64"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></symbol>
     <symbol id="i-compose" viewBox="0 0 24 24"><path d="M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13"/><path d="M17.4 3.6a2 2 0 0 1 2.9 2.9L12.6 14.2l-3.8.9.9-3.8z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></symbol>
@@ -74,6 +53,15 @@
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.6a7.6 7.6 0 0 1-11.2 6.7L4 19.6l1.4-4.4A7.6 7.6 0 1 1 20 11.6z"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15M4.5 19.5V15H9"/></symbol>
     <symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M6 3.5v5a4.5 4.5 0 0 0 9 0v-5M6 3.5h1.5M15 3.5h-1.5M10.5 13v2a4.5 4.5 0 0 0 9 0v-1.5"/><circle cx="19.5" cy="12" r="1.8"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 6 7.5-6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2.6"/><path d="M10.8 18h2.4"/></symbol>
+    <symbol id="i-graduation" viewBox="0 0 24 24"><path d="m2.5 9.5 9.5-5 9.5 5-9.5 5-9.5-5z"/><path d="M6.5 12v4.2c1.5 1.4 3.4 2.1 5.5 2.1s4-.7 5.5-2.1V12M21.5 9.5v5"/></symbol>
+    <!-- brand marks carry their own fills; .brand-icon switches the sprite's stroke off -->
+    <symbol id="b-google" viewBox="0 0 24 24"><path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#fbbc05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#ea4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></symbol>
+    <symbol id="b-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
     <symbol id="i-lungs" viewBox="0 0 24 24"><path d="M12 4v8M12 9.5c-1.5 1-2.5 1.2-3.5 1.2M12 9.5c1.5 1 2.5 1.2 3.5 1.2"/><path d="M8.5 7.5C5.5 8.5 4 12.5 4 16.2 4 18.4 5.4 19.6 7 19c1.6-.6 2.5-2 2.5-4.2V8.4a1 1 0 0 0-1-.9zM15.5 7.5c3 1 4.5 5 4.5 8.7 0 2.2-1.4 3.4-3 2.8-1.6-.6-2.5-2-2.5-4.2V8.4a1 1 0 0 1 1-.9z"/></symbol>
   </svg>
 
@@ -264,12 +252,28 @@
         <p id="auth-sub" class="auth-sub">Sign in to continue your consultations.</p>
         <p id="pending-note" class="pending-note" hidden><svg class="icon"><use href="#i-chat"/></svg><span id="pending-text"></span></p>
 
+        <!-- Google is a real OAuth 2.0 sign-in when the server has a client id; the others are placeholders. -->
+        <div class="social" role="group" aria-label="Continue with another account">
+          <button class="social-btn" type="button" data-provider="google"><svg class="icon brand-icon"><use href="#b-google"/></svg>Google</button>
+          <button class="social-btn" type="button" data-provider="apple"><svg class="icon brand-icon"><use href="#b-apple"/></svg>Apple ID</button>
+          <button class="social-btn" type="button" data-provider="phone"><svg class="icon"><use href="#i-phone"/></svg>Phone</button>
+          <button class="social-btn" type="button" data-provider="edevlet"><img class="brand-wordmark" src="/static/edevlet.svg" alt="e-Devlet" width="85" height="20"></button>
+        </div>
+        <p class="divider"><span id="divider-text">or sign in with your password</span></p>
+
         <div class="field-group">
           <label class="field" id="username-field">
-            <input id="auth-username" name="username" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="username-hint">
-            <span class="field-label">Username</span>
+            <input id="auth-username" name="username" placeholder=" " autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" aria-describedby="username-hint">
+            <span id="username-label" class="field-label">Username</span>
           </label>
           <p id="username-hint" class="hint">3–32 letters, numbers, dots, dashes or underscores.</p>
+        </div>
+        <div class="field-group" id="email-group">
+          <label class="field" id="email-field">
+            <input id="auth-email" name="email" type="email" placeholder=" " autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" aria-describedby="email-hint">
+            <span class="field-label">E-mail</span>
+          </label>
+          <p id="email-hint" class="hint">For your confirmation code and appointment details.</p>
         </div>
         <div class="field-group">
           <label class="field has-action" id="password-field">
@@ -285,6 +289,22 @@
           <span id="auth-submit-label" class="label">Sign in</span><span class="spinner" aria-hidden="true"></span>
         </button>
         <p class="auth-switch"><span id="auth-switch-text">New to CloudMed?</span> <a id="auth-switch-link" href="#/register">Create an account</a></p>
+      </form>
+
+      <!-- Second step of signing up with a password: the 6-digit code from the confirmation e-mail. -->
+      <form id="verify-form" class="auth-card glass" novalidate hidden>
+        <span class="app-icon blue verify-icon"><svg class="icon"><use href="#i-mail"/></svg></span>
+        <h1 class="auth-title">Check your e-mail</h1>
+        <p id="verify-sub" class="auth-sub"></p>
+        <label class="field" id="code-field">
+          <input id="verify-code" class="code-input" name="code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" placeholder=" ">
+          <span class="field-label">6-digit code</span>
+        </label>
+        <p id="verify-error" class="form-error" role="alert"></p>
+        <button id="verify-submit" class="btn btn-gel btn-lg btn-block" type="submit">
+          <span class="label">Confirm e-mail</span><span class="spinner" aria-hidden="true"></span>
+        </button>
+        <p class="auth-switch">Nothing arrived? <button id="verify-resend" class="link-btn" type="button">Send a new code</button> · <a href="#/login">Use another account</a></p>
       </form>
       <p class="fineprint">Educational project, not a substitute for professional medical advice.</p>
     </main>
@@ -324,6 +344,7 @@
         <button id="sidebar-open" class="icon-btn" type="button" aria-label="Show sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
         <h1 id="chat-title" class="chat-title">New consultation</h1>
         <span id="chat-lang" class="pill" hidden></span>
+        <button id="bar-doctor" class="btn btn-ghost btn-sm bar-action" type="button" hidden><svg class="icon"><use href="#i-stethoscope"/></svg><span>Find a doctor</span></button>
         <button id="bar-drugs" class="icon-btn" type="button" aria-label="Drug facts" title="Drug facts"><svg class="icon"><use href="#i-pill"/></svg></button>
       </header>
 
@@ -392,6 +413,19 @@
         <button class="icon-btn" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
       </header>
       <div id="kb-body" class="sheet-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Doctor referral: recommendation -> doctor (CV) -> free time -> confirmation; filled in by app.js. -->
+  <dialog id="doctor-sheet" class="sheet sheet-wide" aria-labelledby="doctor-title">
+    <div class="sheet-inner glass">
+      <header class="sheet-head">
+        <button id="doctor-back" class="icon-btn" type="button" aria-label="Back" hidden><svg class="icon"><use href="#i-back"/></svg></button>
+        <span class="app-icon mini teal"><svg class="icon"><use href="#i-stethoscope"/></svg></span>
+        <div><h2 id="doctor-title">Find a doctor</h2><p id="doctor-sub">Based on this consultation.</p></div>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
+      </header>
+      <div id="doctor-body" class="sheet-body"></div>
     </div>
   </dialog>
 

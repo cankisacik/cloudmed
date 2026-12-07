@@ -4,18 +4,24 @@
  * One document, views chosen by the URL hash:
  *   #/              landing page (public)
  *   #/login         sign in             #/register     create an account
+ *   #/verify        enter the 6-digit code from the confirmation e-mail
  *   #/chat          new consultation    #/chat/<id>    an existing consultation
+ *   #/oauth?token=  return from "Continue with Google": the token is taken and the URL cleaned
  *
  * Every action is a call to the REST API under /api/v1. The JWT from /api/v1/auth/login lives in
  * sessionStorage, so it is gone when the tab closes. Untrusted text (questions, answers, titles,
- * drug labels) is inserted only as text nodes or through renderMarkdown(), which escapes it first,
- * so it can never inject HTML. Only syntax that Safari 15 understands is used.
+ * drug labels, the LLM's referral, doctor CVs) is inserted only as text nodes or through
+ * renderMarkdown(), which escapes it first, so it can never inject HTML. Only syntax that
+ * Safari 15 understands is used.
  */
 "use strict";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DRUG_RE = /^[A-Za-z0-9][A-Za-z0-9 -]{1,59}$/;
+const TITLES = [["", "All"], ["professor", "Prof. Dr."], ["specialist", "Uzm. Dr."], ["surgeon", "Op. Dr."], ["general_practitioner", "Pratisyen"]];
+const URGENCY = { emergency: "Emergency", urgent: "See a doctor within days", routine: "Routine visit" };
 const TURKISH_RE = /[çğıöşüÇĞİÖŞÜ]/;
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +42,9 @@ const state = {
   ticket: 0,              // bumped on navigation, so a late answer never lands in the wrong thread
   filter: "",             // sidebar search text
   langTouched: false,     // the user picked the answer language by hand
+  providers: null,        // sign-in options of this server (from /api/v1/auth/providers)
+  pending: null,          // {username, password, email} of an account that still has to enter its e-mail code
+  referral: null,         // the doctor sheet: {key, data, doctors, title, steps}
 };
 
 // ------------------------------------------------------------------ helpers
@@ -177,6 +186,13 @@ function route() {
   const chat = hash.match(/^#\/chat(?:\/(\d+))?$/);
   if (hash === "#/" || hash === "#") showLanding();
   else if (hash === "#/login" || hash === "#/register") showAuth(hash.slice(2));
+  else if (hash === "#/verify") showVerify();
+  else if (hash.startsWith("#/oauth?")) finishOAuth(hash);
+  else if (hash === "#/login?error=google") {
+    history.replaceState(null, "", "#/login");
+    showAuth("login");
+    setAuthError("Google sign-in didn't complete. Please try again.");
+  }
   else if (chat) showApp(chat[1] ? Number(chat[1]) : null);
   else location.replace("#/");
 }
@@ -224,7 +240,10 @@ function askFromLanding(text) {
 function showAuth(mode) {
   if (state.token) { go("#/chat"); return; }
   showView("view-auth", mode === "login" ? "Sign in · CloudMed" : "Create account · CloudMed");
+  $("auth-form").hidden = false;
+  $("verify-form").hidden = true;
   setAuthMode(mode);
+  if (!state.providers) api("/api/v1/auth/providers").then((providers) => { state.providers = providers; }).catch(() => {});
   const pending = store.get("pendingPrompt");
   $("pending-note").hidden = !pending;
   if (pending) {
@@ -237,7 +256,10 @@ function setAuthMode(mode) {
   const register = mode === "register";
   $(`mode-${mode}`).checked = true;
   $("auth-title").textContent = register ? "Create your account" : "Welcome back";
-  $("auth-sub").textContent = register ? "Free and private. No e-mail needed." : "Sign in to continue your consultations.";
+  $("auth-sub").textContent = register ? "Free and private. We confirm your e-mail with a short code." : "Sign in to continue your consultations.";
+  $("divider-text").textContent = register ? "or sign up with your e-mail" : "or sign in with your password";
+  $("username-label").textContent = register ? "Username" : "Username or e-mail";
+  $("email-group").hidden = !register;
   $("auth-submit-label").textContent = register ? "Create account" : "Sign in";
   $("auth-password").setAttribute("autocomplete", register ? "new-password" : "current-password");
   $("username-hint").hidden = !register;
@@ -252,7 +274,37 @@ function setAuthMode(mode) {
 function setAuthError(message, field) {
   $("auth-error").textContent = message;
   $("username-field").classList.toggle("invalid", field === "username");
+  $("email-field").classList.toggle("invalid", field === "email");
   $("password-field").classList.toggle("invalid", field === "password");
+}
+
+/** Keep the access token and continue to the chat (or to the page the visitor wanted). */
+function startSession(token) {
+  state.token = token;
+  state.pending = null;
+  store.set("token", token);
+  const next = store.get("next");
+  store.remove("next");
+  go(next && next.startsWith("#/chat") ? next : "#/chat");
+}
+
+/** Back from Google: the API put the token in the URL fragment, which no server ever sees. */
+function finishOAuth(hash) {
+  const token = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("token");
+  history.replaceState(null, "", "#/login");  // the token must not stay in the address bar or the history
+  if (token) startSession(token);
+  else route();
+}
+
+/** Google is a real sign-in when the server has an OAuth client; the other options are placeholders. */
+function continueWith(provider) {
+  if (provider === "google") {
+    if (state.providers && state.providers.google) location.assign("/api/v1/auth/google/start");
+    else toast("Google sign-in isn't set up on this server yet.", "error");
+    return;
+  }
+  const names = { apple: "Apple ID", phone: "phone number", edevlet: "e-Devlet" };
+  toast(`Sign-in with ${names[provider]} is coming soon. Use Google or your e-mail for now.`);
 }
 
 function updatePasswordHint() {
@@ -264,8 +316,10 @@ async function submitAuth(event) {
   const register = $("mode-register").checked;
   const username = $("auth-username").value.trim();
   const password = $("auth-password").value;
-  if (!username) return setAuthError("Enter a username.", "username");
+  const email = $("auth-email").value.trim();
+  if (!username) return setAuthError(register ? "Enter a username." : "Enter your username or e-mail.", "username");
   if (register && !USERNAME_RE.test(username)) return setAuthError("Use 3–32 letters, numbers, dots, dashes or underscores.", "username");
+  if (register && !EMAIL_RE.test(email)) return setAuthError("Enter a valid e-mail address.", "email");
   if (!password) return setAuthError("Enter your password.", "password");
   if (register && password.length < 8) return setAuthError("Use at least 8 characters for your password.", "password");
 
@@ -274,21 +328,95 @@ async function submitAuth(event) {
   button.classList.add("is-loading");
   setAuthError("");
   try {
-    if (register) await api("/api/v1/auth/register", { method: "POST", json: { username, password } });
+    if (register) {
+      const account = await api("/api/v1/auth/register", { method: "POST", json: { username, password, email } });
+      if (!account.email_verified) {  // the server e-mailed a code: second step
+        state.pending = { username, password, email: account.email };
+        $("auth-password").value = "";
+        go("#/verify");
+        return;
+      }
+    }
     const session = await api("/api/v1/auth/login", { method: "POST", form: { username, password } });
-    state.token = session.access_token;
-    store.set("token", state.token);
     $("auth-password").value = "";
-    const next = store.get("next");
-    store.remove("next");
-    go(next && next.startsWith("#/chat") ? next : "#/chat");
+    startSession(session.access_token);
   } catch (error) {
-    if (error.status === 409) setAuthError("That username is taken. Try another one.", "username");
+    if (error.status === 409) setAuthError("That username or e-mail is already registered. Sign in instead, or try another.", "username");
     else if (error.status === 401) setAuthError("Wrong username or password.", "password");
+    else if (error.status === 403) {  // right password, but the e-mail code was never entered
+      state.pending = { username, password, email: null };
+      $("auth-password").value = "";
+      go("#/verify");
+      resendCode(true);
+    }
+    else if (error.status === 502 && register) setAuthError("We couldn't send the confirmation e-mail. Check the address and try again.", "email");
     else setAuthError(error.message);
   } finally {
     button.disabled = false;
     button.classList.remove("is-loading");
+  }
+}
+
+// ------------------------------------------------------------------ e-mail confirmation code
+
+function showVerify() {
+  if (state.token) { go("#/chat"); return; }
+  if (!state.pending) { go("#/login"); return; }  // e.g. the page was reloaded: sign in again to continue
+  showView("view-auth", "Confirm your e-mail · CloudMed");
+  $("auth-form").hidden = true;
+  $("verify-form").hidden = false;
+  const where = state.pending.email ? state.pending.email : "the e-mail address of your account";
+  $("verify-sub").replaceChildren("We sent a 6-digit code to ", el("strong", {}, [where]), ". It is valid for 15 minutes.");
+  $("verify-code").value = "";
+  setVerifyError("");
+  setTimeout(() => $("verify-code").focus(), 60);
+}
+
+function setVerifyError(message) {
+  $("verify-error").textContent = message;
+  $("code-field").classList.toggle("invalid", Boolean(message));
+}
+
+async function submitVerify(event) {
+  event.preventDefault();
+  const pending = state.pending;
+  const code = $("verify-code").value.trim();
+  if (!pending) { go("#/login"); return; }
+  if (!/^\d{6}$/.test(code)) return setVerifyError("Enter the 6 digits from the e-mail.");
+  const button = $("verify-submit");
+  button.disabled = true;
+  button.classList.add("is-loading");
+  setVerifyError("");
+  try {
+    await api("/api/v1/auth/verify-email", { method: "POST", json: { username: pending.username, code } });
+    // the API issues tokens only for a password, so the page signs in with the one just typed
+    const session = await api("/api/v1/auth/login", { method: "POST", form: { username: pending.username, password: pending.password } });
+    toast("E-mail confirmed");
+    startSession(session.access_token);
+  } catch (error) {
+    if (error.status === 429) setVerifyError("Too many wrong codes. Send a new code and try again.");
+    else if (error.status === 400) setVerifyError("That code is wrong or has expired.");
+    else setVerifyError(error.message);
+  } finally {
+    button.disabled = false;
+    button.classList.remove("is-loading");
+  }
+}
+
+/** Ask for a new code; `quiet` is the automatic request after a sign-in attempt with an unconfirmed account. */
+async function resendCode(quiet = false) {
+  if (!state.pending) return;
+  const button = $("verify-resend");
+  button.disabled = true;
+  try {
+    await api("/api/v1/auth/resend-code", { method: "POST", json: { username: state.pending.username } });
+    if (!quiet) toast("A new code is on its way");
+  } catch (error) {
+    if (quiet) { /* the first code may still be valid */ }
+    else if (error.status === 429) toast("A code was sent less than a minute ago. Check your inbox and spam folder.", "error");
+    else toast(error.message, "error");
+  } finally {
+    setTimeout(() => { button.disabled = false; }, 5000);
   }
 }
 
@@ -381,6 +509,7 @@ function newConsultation() {
   state.langTouched = false;
   $("chat-title").textContent = "New consultation";
   $("chat-lang").hidden = true;
+  $("bar-doctor").hidden = true;
   $("lang-switch").hidden = false;
   $("messages").replaceChildren();
   $("empty").hidden = false;
@@ -394,6 +523,7 @@ function showConsultationHeader(c) {
   $("chat-title").textContent = c.title;
   $("chat-lang").textContent = c.language === "tr" ? "Türkçe" : "English";
   $("chat-lang").hidden = false;
+  $("bar-doctor").hidden = false;
   $("lang-switch").hidden = true;
 }
 
@@ -478,6 +608,7 @@ function renderMessage(m) {
           : el("span", { class: "sources" }, [icon("i-globe"), "General knowledge, not from the knowledge base"]),
         ...sources.map((id) => el("button", { class: "cite", type: "button", "data-kb": String(id), "aria-label": `Show knowledge-base entry ${id}` }, [`KB#${id}`])),
         el("span", { class: "meta-spacer" }),
+        el("button", { class: "btn btn-ghost meta-action", type: "button", "data-find-doctor": true }, [icon("i-stethoscope"), "Find a doctor"]),
         copyButton(m.content),
       ]),
     ]),
@@ -699,6 +830,280 @@ async function openKnowledge(id) {
   }
 }
 
+// ------------------------------------------------------------------ doctor referral and appointments
+
+/** Swap the content of the doctor sheet; `back` (a function) shows the header's back button. */
+function doctorStep(title, subtitle, nodes, back = null) {
+  $("doctor-title").textContent = title;
+  $("doctor-sub").textContent = subtitle;
+  $("doctor-back").hidden = !back;
+  $("doctor-back").onclick = back;
+  $("doctor-body").replaceChildren(...nodes.filter(Boolean));  // callers pass null for optional parts
+  $("doctor-body").scrollTop = 0;
+}
+
+function doctorProblem(error, retry) {
+  const text = error.status === 502 || error.status === 503 || error.status === 504
+    ? "The language model is unavailable right now. Please try again in a moment."
+    : error.message;
+  return [
+    el("p", { class: "placeholder" }, [text]),
+    el("div", { class: "done-actions" }, [el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: retry }, [icon("i-retry"), "Try again"])]),
+  ];
+}
+
+/** "Find a doctor": the LLM reads the consultation and recommends a specialty (POST .../referral). */
+async function openReferral() {
+  const consultation = state.current;
+  if (!consultation || state.busy) return;
+  const sheet = $("doctor-sheet");
+  if (!sheet.open) sheet.showModal();
+  // one referral per state of the conversation: asking again after a follow-up refreshes it
+  const key = `${consultation.id}:${$("messages").childElementCount}`;
+  if (state.referral && state.referral.key === key) return showRecommendation();
+  doctorStep("Find a doctor", "Reading your consultation…", [skeleton()]);
+  try {
+    const data = await api(`/api/v1/consultations/${consultation.id}/referral`, { method: "POST" });
+    const query = data.specialties.map((code) => `specialty=${encodeURIComponent(code)}`).join("&");
+    const doctors = await api(`/api/v1/doctors?${query}`);
+    if (!state.current || state.current.id !== consultation.id) return;
+    state.referral = { key, consultationId: consultation.id, data, doctors, title: "" };
+    showRecommendation();
+  } catch (error) {
+    if (error.status !== 401) doctorStep("Find a doctor", "Something went wrong.", doctorProblem(error, openReferral));
+  }
+}
+
+function showRecommendation() {
+  const { data, doctors } = state.referral;
+  const hospital = data.hospital;
+  const list = el("div", { class: "doctor-list" });
+  const filters = el("div", { class: "filters", role: "group", "aria-label": "Filter by title" }, TITLES.map(([value, label]) => el("button", {
+    class: "filter", type: "button", "aria-pressed": String(state.referral.title === value),
+    onclick: (event) => {
+      state.referral.title = value;
+      for (const other of filters.children) other.setAttribute("aria-pressed", String(other === event.currentTarget));
+      renderDoctorList(list);
+    },
+  }, [label])));
+  renderDoctorList(list);
+  doctorStep("Find a doctor", "Recommended by CloudMed from this consultation.", [
+    data.urgency === "emergency" ? el("p", { class: "emergency", role: "note" }, [
+      icon("i-warning"),
+      el("span", {}, [el("strong", {}, ["This may be an emergency. "]), "Don't wait for an appointment: call 112 or go to an emergency department now."]),
+    ]) : null,
+    el("section", { class: "result-card ref-hero" }, [
+      el("div", { class: "ref-kicker" }, ["CloudMed recommends", el("span", { class: `pill urgency ${data.urgency}` }, [URGENCY[data.urgency]])]),
+      el("h3", {}, [data.specialty_name]),
+      el("p", {}, [data.reason]),
+      hospital ? el("div", { class: "place" }, [
+        el("span", { class: "app-icon mini blue" }, [icon("i-pin")]),
+        el("div", {}, [
+          el("h4", {}, [`You can go to ${hospital.name}`]),
+          el("p", {}, [hospital.address]),
+          el("a", { href: hospital.maps_url, target: "_blank", rel: "noopener" }, ["Open in Maps"]),
+        ]),
+      ]) : null,
+      el("details", { class: "fold" }, [
+        el("summary", {}, [icon("i-book"), "Triage summary and questions for the doctor"]),
+        el("div", { class: "fold-body" }, [
+          el("p", {}, [data.summary]),
+          el("h4", {}, ["Questions you can ask"]),
+          el("ol", {}, data.questions.map((question) => el("li", {}, [question]))),
+          el("p", { class: "result-sub" }, ["You get this by e-mail when you book an appointment."]),
+        ]),
+      ]),
+    ]),
+    el("h4", { class: "section-label" }, ["Choose a doctor"]),
+    filters,
+    list,
+    el("p", { class: "source-note" }, ["Demo directory: the hospitals are real, the doctors are fictional, and no real appointment is made."]),
+  ]);
+}
+
+/** Doctors grouped by hospital, the recommended hospital first, filtered by the chosen title. */
+function renderDoctorList(list) {
+  const { data, doctors, title } = state.referral;
+  const groups = new Map();
+  for (const doctor of doctors) {
+    if (title && doctor.title !== title) continue;
+    if (!groups.has(doctor.hospital.id)) groups.set(doctor.hospital.id, { hospital: doctor.hospital, doctors: [] });
+    groups.get(doctor.hospital.id).doctors.push(doctor);
+  }
+  const recommended = data.hospital ? data.hospital.id : null;
+  const ordered = [...groups.values()].sort((a, b) => (b.hospital.id === recommended) - (a.hospital.id === recommended));
+  if (!ordered.length) {
+    list.replaceChildren(el("p", { class: "placeholder" }, ["No doctor with this title for the recommended clinics. Try another title."]));
+    return;
+  }
+  list.replaceChildren(...ordered.map((group) => el("section", { class: "hospital-group" }, [
+    el("h4", {}, [icon("i-pin"), `${group.hospital.name} · ${group.hospital.city}`]),
+    ...group.doctors.map(doctorCard),
+  ])));
+}
+
+/** The doctor's portrait, a stock photo served from /static/doctors/ (decorative: the name is next to it). */
+const portrait = (doctor, size = "") => el("img", { class: `doctor-avatar ${size}`.trim(), src: doctor.photo_url, alt: "", loading: "lazy" });
+
+function doctorCard(doctor) {
+  return el("article", { class: "result-card doctor" }, [
+    portrait(doctor),
+    el("div", { class: "doctor-text" }, [
+      el("h4", {}, [doctor.display_name]),
+      el("p", {}, [`${doctor.specialty_name} · ${doctor.languages.join(", ")}`]),
+    ]),
+    el("div", { class: "doctor-actions" }, [
+      el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => showCv(doctor) }, ["View CV"]),
+      el("button", { class: "btn btn-gel btn-sm", type: "button", onclick: () => showSlots(doctor, showRecommendation) }, ["Book"]),
+    ]),
+  ]);
+}
+
+/** The doctor's CV: biography, education and experience (GET /doctors/{id}). */
+async function showCv(doctor) {
+  doctorStep(doctor.display_name, doctor.specialty_name, [skeleton()], showRecommendation);
+  try {
+    const cv = await api(`/api/v1/doctors/${doctor.id}`);
+    const timeline = (items, when, title, place) => el("ul", { class: "cv-list" }, items.map((item) => el("li", {}, [
+      el("span", { class: "when" }, [String(when(item))]),
+      el("div", {}, [el("strong", {}, [title(item)]), el("span", {}, [`${place(item)} · ${item.country}`])]),
+    ])));
+    doctorStep(cv.display_name, `${cv.specialty_name} · ${cv.hospital.name}`, [
+      el("section", { class: "result-card" }, [
+        el("div", { class: "result-head" }, [
+          portrait(cv, "lg"),
+          el("div", {}, [el("h3", {}, [cv.display_name]), el("p", { class: "result-sub" }, [`${cv.specialty_name} · speaks ${cv.languages.join(", ")}`])]),
+        ]),
+        el("p", { class: "cv-bio" }, [cv.bio]),
+        el("section", { class: "result-section" }, [el("h4", {}, ["Education"]), timeline(cv.education, (e) => e.year, (e) => e.degree, (e) => e.school)]),
+        el("section", { class: "result-section" }, [el("h4", {}, ["Experience"]), timeline(cv.experience, (e) => e.years.split(" - ")[0], (e) => e.role, (e) => `${e.place} · ${e.years}`)]),
+        el("div", { class: "place" }, [
+          el("span", { class: "app-icon mini blue" }, [icon("i-pin")]),
+          el("div", {}, [el("h4", {}, [cv.hospital.name]), el("p", {}, [cv.hospital.address]), el("a", { href: cv.hospital.maps_url, target: "_blank", rel: "noopener" }, ["Open in Maps"])]),
+        ]),
+      ]),
+      el("div", { class: "sheet-foot" }, [
+        el("p", {}, ["Fictional demo profile."]),
+        el("button", { class: "btn btn-gel", type: "button", onclick: () => showSlots(doctor, () => showCv(doctor)) }, [icon("i-calendar"), "Choose a time"]),
+      ]),
+    ], showRecommendation);
+  } catch (error) {
+    if (error.status !== 401) doctorStep(doctor.display_name, "Something went wrong.", doctorProblem(error, () => showCv(doctor)), showRecommendation);
+  }
+}
+
+/** "2026-12-08T09:30:00+03:00" -> ["Tue 8 Dec", "09:30"]: the clinic's own time, whatever the visitor's time zone. */
+function slotParts(iso) {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  const date = new Date(year, month - 1, day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return [date, iso.slice(11, 16)];
+}
+
+/** Free 30-minute times of a doctor (GET /doctors/{id}/slots); picking one enables the confirm button. */
+async function showSlots(doctor, back) {
+  doctorStep("Choose a time", `${doctor.display_name} · ${doctor.hospital.name}`, [skeleton()], back);
+  try {
+    const { slots } = await api(`/api/v1/doctors/${doctor.id}/slots`);
+    if (!slots.length) {
+      doctorStep("Choose a time", doctor.display_name, [el("p", { class: "placeholder" }, ["No free time in the next two weeks. Please choose another doctor."])], back);
+      return;
+    }
+    const days = new Map();
+    for (const slot of slots) {
+      const [day] = slotParts(slot);
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(slot);
+    }
+    let chosen = null;
+    const summary = el("p", {}, ["Times are in Türkiye time. Each visit takes 30 minutes."]);
+    const confirm = el("button", { class: "btn btn-gel", type: "button", disabled: true }, [el("span", { class: "label" }, ["Confirm appointment"]), el("span", { class: "spinner", "aria-hidden": "true" })]);
+    const grid = el("div", { class: "slot-days" }, [...days].map(([day, times]) => el("section", { class: "slot-day" }, [
+      el("h4", {}, [day]),
+      el("div", { class: "slot-grid" }, times.map((slot) => el("button", { class: "slot", type: "button", "aria-pressed": "false", "data-slot": slot }, [slotParts(slot)[1]]))),
+    ])));
+    grid.addEventListener("click", (event) => {
+      const button = event.target.closest(".slot");
+      if (!button) return;
+      for (const other of grid.querySelectorAll('.slot[aria-pressed="true"]')) other.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", "true");
+      chosen = button.dataset.slot;
+      const [day, time] = slotParts(chosen);
+      summary.replaceChildren(el("strong", {}, [`${day}, ${time}`]), ` with ${doctor.display_name}`);
+      confirm.disabled = false;
+    });
+    confirm.addEventListener("click", () => bookAppointment(doctor, chosen, confirm, back));
+    doctorStep("Choose a time", `${doctor.display_name} · ${doctor.hospital.name}`, [grid, el("div", { class: "sheet-foot" }, [summary, confirm])], back);
+  } catch (error) {
+    if (error.status !== 401) doctorStep("Choose a time", "Something went wrong.", doctorProblem(error, () => showSlots(doctor, back)), back);
+  }
+}
+
+/** Book the slot (POST /appointments); the API e-mails the triage summary and the calendar invitation. */
+async function bookAppointment(doctor, slot, button, back) {
+  button.disabled = true;
+  button.classList.add("is-loading");
+  try {
+    const appointment = await api("/api/v1/appointments", {
+      method: "POST",
+      json: { doctor_id: doctor.id, starts_at: slot, consultation_id: state.referral.consultationId },
+    });
+    showBooked(appointment, slot);
+  } catch (error) {
+    if (error.status === 409) {
+      toast("That time was just taken. Please pick another one.", "error");
+      showSlots(doctor, back);
+    } else if (error.status !== 401) {
+      toast(error.message, "error");
+      button.disabled = false;
+      button.classList.remove("is-loading");
+    }
+  }
+}
+
+function showBooked(appointment, slot) {
+  const [day, time] = slotParts(slot);
+  const { doctor } = appointment;
+  const mailed = appointment.email_sent
+    ? ["We e-mailed the triage summary, questions for the doctor, the hospital's location and a calendar invitation to ", el("strong", {}, [state.me.email]), "."]
+    : [state.me.email ? "The confirmation e-mail could not be sent from this server." : "Your account has no e-mail address, so nothing was sent.", " Add the appointment to your calendar with the button below."];
+  doctorStep("Appointment confirmed", "See you there.", [el("div", { class: "done" }, [
+    el("span", { class: "app-icon green" }, [icon("i-check")]),
+    el("h3", {}, [`${day}, ${time}`]),
+    el("p", {}, mailed),
+    el("section", { class: "result-card" }, [
+      el("div", { class: "result-head" }, [
+        portrait(doctor),
+        el("div", {}, [el("h3", {}, [doctor.display_name]), el("p", { class: "result-sub" }, [doctor.specialty_name])]),
+      ]),
+      el("div", { class: "place" }, [
+        el("span", { class: "app-icon mini blue" }, [icon("i-pin")]),
+        el("div", {}, [el("h4", {}, [doctor.hospital.name]), el("p", {}, [doctor.hospital.address]), el("a", { href: doctor.hospital.maps_url, target: "_blank", rel: "noopener" }, ["Open in Maps"])]),
+      ]),
+    ]),
+    el("div", { class: "done-actions" }, [
+      el("button", { class: "btn btn-ghost", type: "button", onclick: () => downloadInvite(appointment.id) }, [icon("i-calendar"), "Add to calendar"]),
+      el("button", { class: "btn btn-gel", type: "button", onclick: () => $("doctor-sheet").close() }, ["Done"]),
+    ]),
+    el("p", { class: "source-note" }, ["Demo: the hospital is real, the doctor is fictional, and no real appointment exists."]),
+  ])]);
+}
+
+/** Save the appointment's .ics file. It needs the Authorization header, so it is fetched and offered as a blob. */
+async function downloadInvite(id) {
+  try {
+    const response = await fetch(`/api/v1/appointments/${id}/invite`, { headers: { Authorization: `Bearer ${state.token}` } });
+    if (!response.ok) throw new Error("The calendar file isn't available right now.");
+    const url = URL.createObjectURL(await response.blob());
+    const link = el("a", { href: url, download: "cloudmed-appointment.ics" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (error) {
+    toast(error.message || "The calendar file isn't available right now.", "error");
+  }
+}
+
 // ------------------------------------------------------------------ sidebar, menu, session
 
 function setCollapsed(collapsed) {
@@ -727,8 +1132,10 @@ function signOut(expired = false) {
   state.me = null;
   state.current = null;
   state.consultations = [];
+  state.referral = null;
   state.ticket += 1;
   store.remove("token");
+  if ($("doctor-sheet").open) $("doctor-sheet").close();
   toggleMenu(false);
   $("messages").replaceChildren();
   if (expired) toast("Your session has ended. Please sign in again.", "error");
@@ -756,6 +1163,14 @@ function init() {
     radio.addEventListener("change", () => go(`#/${radio.value}`));
   }
   $("auth-password").addEventListener("input", updatePasswordHint);
+  for (const button of document.querySelectorAll("[data-provider]")) {
+    button.addEventListener("click", () => continueWith(button.dataset.provider));
+  }
+  $("verify-form").addEventListener("submit", submitVerify);
+  $("verify-resend").addEventListener("click", () => resendCode());
+  $("verify-code").addEventListener("input", () => {
+    $("verify-code").value = $("verify-code").value.replace(/\D/g, "").slice(0, 6);
+  });
   $("toggle-password").addEventListener("click", () => {
     const input = $("auth-password");
     const reveal = input.type === "password";
@@ -783,7 +1198,9 @@ function init() {
   $("thread").addEventListener("click", (event) => {
     const cite = event.target.closest("button.cite");
     if (cite) openKnowledge(Number(cite.dataset.kb));
+    else if (event.target.closest("[data-find-doctor]")) openReferral();
   });
+  $("bar-doctor").addEventListener("click", openReferral);
   $("search").addEventListener("input", (event) => { state.filter = event.target.value; renderHistory(); });
 
   // sidebar, menu, sheets
