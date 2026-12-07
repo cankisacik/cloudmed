@@ -193,5 +193,6 @@ Rules for agents:
   (cluster must be running).
 - Something merged while the cluster was paused is not live: after resuming, re-run the latest
   `deploy` job (`gh run rerun <run-id> --job <job-id>`).
-- Autoscaling demo: `kubectl -n cloudmed get hpa,pods -w` in one terminal and
-  `python3 deploy/load_test.py https://cloudmed.emrecimen.com --workers 8 --duration 180` in another.
+- Autoscaling demo: `while true; do clear; date +%T; kubectl -n cloudmed get hpa,pods -o wide; sleep 2; done` in one terminal
+  (`-w` takes one resource type only) and `python3 deploy/load_test.py https://cloudmed.emrecimen.com --workers 8 --duration 180` in another
+  (Python 3.10+).
