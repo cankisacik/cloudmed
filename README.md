@@ -367,7 +367,7 @@ removed pod loses nothing.
 
 | Kubernetes object | Settings (`deploy/gke/`) |
 |---|---|
-| Deployment `cloudmed-api` | CPU request 200m, limit 1 CPU; rolling updates with no unavailable pod; runs as a non-root user |
+| Deployment `cloudmed-api` | CPU request 150m (four pods fit on the two nodes), limit 1 CPU; rolling updates with no unavailable pod; runs as a non-root user |
 | Service + BackendConfig | Container-native load balancing (network endpoint groups); health check `GET /health` every 10 s; 30 s connection draining when a pod is removed |
 | Ingress + ManagedCertificate + FrontendConfig | External Application Load Balancer on the static IP `cloudmed-ip`, certificate for `cloudmed.emrecimen.com`, HTTP → HTTPS redirect |
 | HorizontalPodAutoscaler | `minReplicas: 1`, `maxReplicas: 4`, target 50 % average CPU utilisation; scale up at once (up to +2 pods per 15 s), scale down after 60 s (1 pod per 30 s) |
