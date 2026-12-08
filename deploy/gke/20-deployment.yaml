@@ -54,8 +54,10 @@ spec:
                 # SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
                 # (deploy/gke_sync_secrets.sh; empty values switch the feature off)
                 name: cloudmed-api-secrets
+          # 150m: four pods must fit next to GKE's system pods on two e2-medium nodes (~940m
+          # allocatable each); with 200m the fourth pod stayed Pending (Insufficient cpu).
           resources:
-            requests: { cpu: 200m, memory: 256Mi }
+            requests: { cpu: 150m, memory: 256Mi }
             limits: { cpu: 1000m, memory: 512Mi }
           # Ready = can reach the database; the load balancer only sends traffic to ready pods.
           readinessProbe:

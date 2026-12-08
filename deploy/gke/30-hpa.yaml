@@ -1,7 +1,7 @@
 # =============================================================================
 # Horizontal Pod Autoscaler: 1 to 4 API pods, driven by average CPU usage.
 #
-# * Target 50 % of the pod's CPU request (200m), i.e. ~100m per pod on average.
+# * Target 50 % of the pod's CPU request (150m), i.e. ~75m per pod on average.
 #   Logins hash passwords with 600 000 PBKDF2 rounds, so a load test against
 #   /api/v1/auth/login raises CPU quickly (deploy/load_test.py).
 # * Scale-up reacts immediately (up to +2 pods per 15 s). Scale-down waits only
